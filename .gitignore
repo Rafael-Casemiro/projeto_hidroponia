@@ -1,0 +1,4 @@
+secrets.py
+data/users.json
+__pycache__/
+*.pyc
