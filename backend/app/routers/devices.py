@@ -1,12 +1,13 @@
 from typing import Callable
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps import exigir_nivel_admin, get_current_user, get_device_membership, get_publicador_comando
-from app.models import Device, DeviceMember, LogComando, User
-from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse
+from app.deps import autenticar_dispositivo, exigir_nivel_admin, get_current_user, get_device_membership, get_publicador_comando
+from app.models import Device, DeviceMember, Leitura, LogComando, User
+from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest
 from app.security import gerar_device_id, gerar_device_secret, hash_device_secret
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -73,3 +74,36 @@ def enviar_comando(
         print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
 
     return {"sucesso": True}
+
+
+@router.post("/{device_id}/telemetria", status_code=status.HTTP_201_CREATED)
+def receber_telemetria(
+    device_id: str,
+    dados: TelemetriaRequest,
+    device: Device = Depends(autenticar_dispositivo),
+    db: Session = Depends(get_db),
+):
+    if device.device_id != device_id:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciais não correspondem ao dispositivo da URL.")
+    leitura = Leitura(device_id=device_id, **dados.model_dump())
+    db.add(leitura)
+    device.ultimo_visto_em = datetime.now(timezone.utc)
+    db.commit()
+    return {"sucesso": True}
+
+
+@router.get("/{device_id}/leituras", response_model=list[LeituraResponse])
+def listar_leituras(
+    device_id: str,
+    limite: int = 50,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_device_membership(device_id, usuario, db)
+    return (
+        db.query(Leitura)
+        .filter(Leitura.device_id == device_id)
+        .order_by(Leitura.timestamp.desc())
+        .limit(limite)
+        .all()
+    )
