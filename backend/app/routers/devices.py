@@ -1,6 +1,6 @@
 from typing import Callable
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -57,7 +57,19 @@ def enviar_comando(
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
-    publicar(device_id, {"tipo": "rele", "rele": dados.rele, "acao": dados.acao})
-    db.add(LogComando(device_id=device_id, user_id=usuario.id, rele=dados.rele, acao=dados.acao))
-    db.commit()
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, {"tipo": "rele", "rele": dados.rele, "acao": dados.acao})
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele=dados.rele, acao=dados.acao))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
     return {"sucesso": True}
