@@ -127,9 +127,21 @@ def enviar_setpoints(
         "ce_alvo": dados.ce_alvo,
         "intervalo_bomba": dados.intervalo_bomba,
     }
-    publicar(device_id, payload)
-    db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="setpoints", acao=json.dumps(payload)))
-    db.commit()
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, payload)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="setpoints", acao=json.dumps(payload)))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
     return {"sucesso": True}
 
 
@@ -146,7 +158,19 @@ def enviar_modo_operacao(
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
     payload = {"tipo": "modo_operacao", "modo": dados.modo}
-    publicar(device_id, payload)
-    db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="modo_operacao", acao=dados.modo))
-    db.commit()
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, payload)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="modo_operacao", acao=dados.modo))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
     return {"sucesso": True}
