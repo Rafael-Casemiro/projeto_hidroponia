@@ -88,7 +88,8 @@ def test_comando_de_visualizador_retorna_403(client, db_session):
     assert resposta.status_code == 403
 
 
-def test_setpoints_publica_payload_correto(client):
+def test_setpoints_publica_payload_correto(client, db_session):
+    import json
     from app.main import app
     from app.deps import get_publicador_comando
 
@@ -112,6 +113,17 @@ def test_setpoints_publica_payload_correto(client):
     assert chamadas == [(device_id, {
         "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
     })]
+
+    from app.models import LogComando
+    log = (
+        db_session.query(LogComando)
+        .filter_by(device_id=device_id, rele="setpoints")
+        .first()
+    )
+    assert log is not None
+    assert json.loads(log.acao) == {
+        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+    }
 
 
 def test_modo_operacao_invalido_retorna_400(client):

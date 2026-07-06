@@ -59,5 +59,5 @@ class LogComando(Base):
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), nullable=False)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     rele: Mapped[str] = mapped_column(String(50), nullable=False)
-    acao: Mapped[str] = mapped_column(String(20), nullable=False)  # "ligar" | "desligar"
+    acao: Mapped[str] = mapped_column(String(255), nullable=False)  # "ligar" | "desligar" | JSON payload
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_agora)

@@ -19,7 +19,7 @@ def publicar_comando(device_id: str, payload: dict) -> None:
     distintas do device_id/device_secret do ESP32: o backend precisa publicar
     em devices/{device_id}/comando para qualquer dispositivo, não só o seu.
     """
-    client = mqtt.Client()
+    client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
     client.tls_set(cert_reqs=ssl.CERT_REQUIRED)
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=10)

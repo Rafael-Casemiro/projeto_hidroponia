@@ -2,7 +2,7 @@ import json
 from typing import Callable
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -96,7 +96,7 @@ def receber_telemetria(
 @router.get("/{device_id}/leituras", response_model=list[LeituraResponse])
 def listar_leituras(
     device_id: str,
-    limite: int = 50,
+    limite: int = Query(50, ge=1, le=500),
     usuario: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -153,10 +153,10 @@ def enviar_modo_operacao(
     db: Session = Depends(get_db),
     publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
 ):
-    if dados.modo not in ("AUTOMATICO", "MANUAL"):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modo inválido. Use AUTOMATICO ou MANUAL.")
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
+    if dados.modo not in ("AUTOMATICO", "MANUAL"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modo inválido. Use AUTOMATICO ou MANUAL.")
     payload = {"tipo": "modo_operacao", "modo": dados.modo}
 
     # Publish MQTT command with error handling
