@@ -67,3 +67,26 @@ def test_leituras_de_dispositivo_sem_acesso_retorna_403(client):
         f"/api/devices/{device_id}/leituras", headers={"Authorization": f"Bearer {token_estranho}"}
     )
     assert resposta.status_code == 403
+
+
+def test_telemetria_com_apenas_token_de_usuario_falha(client):
+    token = _criar_usuario_e_obter_token(client)
+    device_id, _ = _criar_device(client, token)
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/telemetria",
+        json={"ph": 6.2},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code in (401, 422)
+
+
+def test_leituras_com_apenas_credenciais_de_dispositivo_falha(client):
+    token = _criar_usuario_e_obter_token(client)
+    device_id, device_secret = _criar_device(client, token)
+
+    resposta = client.get(
+        f"/api/devices/{device_id}/leituras",
+        headers={"X-Device-Id": device_id, "X-Device-Secret": device_secret},
+    )
+    assert resposta.status_code == 401
