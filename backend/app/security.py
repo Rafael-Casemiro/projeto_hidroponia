@@ -46,5 +46,5 @@ def decodificar_token_acesso(token: str) -> int | None:
     try:
         payload = jwt.decode(token, settings.jwt_secret, algorithms=["HS256"])
         return int(payload["sub"])
-    except jwt.PyJWTError:
+    except (jwt.PyJWTError, KeyError, ValueError):
         return None
