@@ -1,3 +1,4 @@
+import json
 from typing import Callable
 from datetime import datetime, timezone
 
@@ -7,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import autenticar_dispositivo, exigir_nivel_admin, get_current_user, get_device_membership, get_publicador_comando
 from app.models import Device, DeviceMember, Leitura, LogComando, User
-from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest
+from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest, ModoOperacaoRequest, SetpointsRequest
 from app.security import gerar_device_id, gerar_device_secret, hash_device_secret
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -107,3 +108,45 @@ def listar_leituras(
         .limit(limite)
         .all()
     )
+
+
+@router.post("/{device_id}/setpoints")
+def enviar_setpoints(
+    device_id: str,
+    dados: SetpointsRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
+):
+    membro = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro)
+    payload = {
+        "tipo": "setpoints",
+        "ph_min": dados.ph_min,
+        "ph_max": dados.ph_max,
+        "ce_alvo": dados.ce_alvo,
+        "intervalo_bomba": dados.intervalo_bomba,
+    }
+    publicar(device_id, payload)
+    db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="setpoints", acao=json.dumps(payload)))
+    db.commit()
+    return {"sucesso": True}
+
+
+@router.post("/{device_id}/modo_operacao")
+def enviar_modo_operacao(
+    device_id: str,
+    dados: ModoOperacaoRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
+):
+    if dados.modo not in ("AUTOMATICO", "MANUAL"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modo inválido. Use AUTOMATICO ou MANUAL.")
+    membro = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro)
+    payload = {"tipo": "modo_operacao", "modo": dados.modo}
+    publicar(device_id, payload)
+    db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="modo_operacao", acao=dados.modo))
+    db.commit()
+    return {"sucesso": True}

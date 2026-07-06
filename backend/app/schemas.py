@@ -66,3 +66,14 @@ class LeituraResponse(BaseModel):
 class ComandoRequest(BaseModel):
     rele: str
     acao: str  # "ligar" | "desligar"
+
+
+class SetpointsRequest(BaseModel):
+    ph_min: float
+    ph_max: float
+    ce_alvo: float
+    intervalo_bomba: int
+
+
+class ModoOperacaoRequest(BaseModel):
+    modo: str  # "AUTOMATICO" | "MANUAL"

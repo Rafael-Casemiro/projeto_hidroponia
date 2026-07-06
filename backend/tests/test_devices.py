@@ -86,3 +86,73 @@ def test_comando_de_visualizador_retorna_403(client, db_session):
         headers={"Authorization": f"Bearer {token_visualizador}"},
     )
     assert resposta.status_code == 403
+
+
+def test_setpoints_publica_payload_correto(client):
+    from app.main import app
+    from app.deps import get_publicador_comando
+
+    chamadas = []
+    app.dependency_overrides[get_publicador_comando] = lambda: (
+        lambda device_id, payload: chamadas.append((device_id, payload))
+    )
+
+    token = _criar_usuario_e_obter_token(client, email="setpoints@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa SP"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/setpoints",
+        json={"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 200
+    assert chamadas == [(device_id, {
+        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+    })]
+
+
+def test_modo_operacao_invalido_retorna_400(client):
+    from app.main import app
+    from app.deps import get_publicador_comando
+    app.dependency_overrides[get_publicador_comando] = lambda: (lambda *args: None)
+
+    token = _criar_usuario_e_obter_token(client, email="modo@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Modo"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/modo_operacao",
+        json={"modo": "INVALIDO"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 400
+
+
+def test_modo_operacao_de_visualizador_retorna_403(client, db_session):
+    from app.main import app
+    from app.deps import get_publicador_comando
+    from app.models import DeviceMember, User
+    app.dependency_overrides[get_publicador_comando] = lambda: (lambda *args: None)
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono4@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Modo2"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador2@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador2@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/modo_operacao",
+        json={"modo": "AUTOMATICO"},
+        headers={"Authorization": f"Bearer {token_visualizador}"},
+    )
+    assert resposta.status_code == 403
