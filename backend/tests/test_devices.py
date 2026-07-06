@@ -32,3 +32,57 @@ def test_listar_devices_retorna_dispositivo_criado_como_admin(client):
     assert len(dispositivos) == 1
     assert dispositivos[0]["nivel"] == "admin"
     assert dispositivos[0]["ultimo_visto_em"] is None
+
+
+def test_comando_publica_via_mqtt_e_registra_log(client, db_session):
+    from app.main import app
+    from app.deps import get_publicador_comando
+
+    chamadas = []
+    app.dependency_overrides[get_publicador_comando] = lambda: (
+        lambda device_id, payload: chamadas.append((device_id, payload))
+    )
+
+    token = _criar_usuario_e_obter_token(client, email="cmd@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Cmd"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/comando",
+        json={"rele": "motobomba", "acao": "ligar"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert resposta.status_code == 200
+    assert chamadas == [(device_id, {"tipo": "rele", "rele": "motobomba", "acao": "ligar"})]
+
+    from app.models import LogComando
+    assert db_session.query(LogComando).filter_by(device_id=device_id).count() == 1
+
+
+def test_comando_de_visualizador_retorna_403(client, db_session):
+    from app.main import app
+    from app.deps import get_publicador_comando
+    from app.models import DeviceMember, User
+
+    app.dependency_overrides[get_publicador_comando] = lambda: (lambda *args: None)
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono2@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa B"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/comando",
+        json={"rele": "motobomba", "acao": "ligar"},
+        headers={"Authorization": f"Bearer {token_visualizador}"},
+    )
+    assert resposta.status_code == 403

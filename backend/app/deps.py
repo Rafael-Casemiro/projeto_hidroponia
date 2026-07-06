@@ -1,3 +1,5 @@
+from typing import Callable
+
 from fastapi import Depends, Header, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -47,3 +49,10 @@ def autenticar_dispositivo(
     if device is None or not verificar_device_secret(x_device_secret, device.device_secret_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciais de dispositivo inválidas.")
     return device
+
+
+from app.mqtt_client import publicar_comando as _publicar_comando_real
+
+
+def get_publicador_comando() -> Callable[[str, dict], None]:
+    return _publicar_comando_real
