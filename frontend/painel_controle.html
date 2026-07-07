@@ -1221,6 +1221,8 @@ body {
      }
 }
     </style>
+    <script src="config.js"></script>
+    <script src="api.js"></script>
 </head>
 
 <body>
@@ -1392,86 +1394,6 @@ body {
 
     <script>
         // ==========================================
-        // CARREGAR SETPOINTS AO ABRIR A PÁGINA
-        // ==========================================
-        async function carregarSetpoints() {
-            try {
-                const response = await fetch('/api/status_sistema?_t=' + new Date().getTime(), {
-                    method: 'GET',
-                    credentials: 'same-origin'
-                });
-
-                if (!response.ok) {
-                    console.error('Erro ao carregar setpoints:', response.status);
-                    return;
-                }
-
-                const data = await response.json();
-
-                if (data.configuracoes) {
-                    const setpoints = data.configuracoes.setpoints || {};
-                    document.getElementById('ph_min').value = setpoints.ph_min ?? '';
-                    document.getElementById('ph_max').value = setpoints.ph_max ?? '';
-                    document.getElementById('ce_alvo').value = setpoints.ce_alvo ?? '';
-                    if (setpoints.intervalo_bomba) {
-                        document.getElementById('intervalo_bomba').value = setpoints.intervalo_bomba;
-                    }
-                    aplicarEstadoModo(data.configuracoes.modo_operacao || 'MANUAL');
-                    console.log('Setpoints carregados:', setpoints);
-                }
-            } catch (e) {
-                console.error('Erro ao carregar setpoints:', e);
-            }
-        }
-
-        // ==========================================
-        // CARREGAR ESTADO DOS RELÉS
-        // ==========================================
-        async function carregarReles() {
-            try {
-                const response = await fetch('/api/status_sistema?_t=' + new Date().getTime(), {
-                    method: 'GET',
-                    credentials: 'same-origin'
-                });
-
-                if (!response.ok) {
-                    console.error('Erro ao carregar relés:', response.status);
-                    return;
-                }
-
-                const data = await response.json();
-
-                if (data.reles) {
-                    // Mapear estado dos relés para os switches
-                    data.reles.forEach(rele => {
-                        const switchEl = document.querySelector(`.switch[data-rele="${rele.nome}"]`);
-                        if (switchEl) {
-                            const deviceCard = switchEl.parentElement;
-                            const status = rele.status === 'ATIVO' || rele.ligar === true;
-                            const details = deviceCard.querySelector('.device-details p');
-                            const icon = deviceCard.querySelector('.device-icon');
-
-                            if (status) {
-                                switchEl.classList.add('active');
-                                details.textContent = 'ATIVO';
-                                details.classList.add('active');
-                                icon.classList.add('active');
-                            } else {
-                                switchEl.classList.remove('active');
-                                details.textContent = 'INATIVO';
-                                details.classList.remove('active');
-                                icon.classList.remove('active');
-                            }
-                        }
-                    });
-                    console.log('Relés carregados:', data.reles);
-                }
-            } catch (e) {
-                console.error('Erro ao carregar relés:', e);
-            }
-        }
-
-        // ==========================================
         // MODO DE OPERAÇÃO
         // ==========================================
         function aplicarEstadoModo(modo) {
@@ -1493,18 +1415,18 @@ body {
         }
 
         async function alterarModo(modo) {
+            const deviceId = obterDeviceId();
             try {
-                const r = await fetch('/api/modo_operacao', {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/modo_operacao`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ modo })
+                    body: JSON.stringify({ modo }),
                 });
-                const data = await r.json().catch(() => ({}));
-                if (r.ok && data.sucesso) {
+                const dados = await resposta.json().catch(() => ({}));
+                if (resposta.ok && dados.sucesso) {
                     aplicarEstadoModo(modo);
                 } else {
-                    alert(data.erro || 'Falha ao alterar modo');
+                    alert(dados.detail || 'Falha ao alterar modo');
                 }
             } catch (e) {
                 console.error('Erro ao alterar modo:', e);
@@ -1512,48 +1434,35 @@ body {
             }
         }
 
-        // Carregar setpoints e relés ao abrir a página
         document.addEventListener('DOMContentLoaded', () => {
-            carregarSetpoints();
-            carregarReles();
-            // Polling: atualiza estado dos relés a cada 3s para refletir ações automáticas
-            setInterval(carregarReles, 3000);
-
-            // ==========================================
-            // CONTROLE DE SWITCHES COM PERSISTÊNCIA
-            // ==========================================
             document.querySelectorAll('.switch').forEach(sw => {
                 sw.addEventListener('click', async () => {
                     const nomeRele = sw.getAttribute('data-rele');
                     const estaAtivo = sw.classList.contains('active');
                     const novoEstado = !estaAtivo;
+                    const deviceId = obterDeviceId();
 
                     try {
-                        // Enviar comando para o servidor
-                        const response = await fetch('/api/atuador', {
+                        const resposta = await apiFetch(`/api/devices/${deviceId}/comando`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
-                            credentials: 'same-origin',
-                            body: JSON.stringify({
-                                rele: nomeRele,
-                                ligar: novoEstado
-                            })
+                            body: JSON.stringify({ rele: nomeRele, acao: novoEstado ? 'ligar' : 'desligar' }),
                         });
+                        const dados = await resposta.json().catch(() => ({}));
 
-                        const data = await response.json().catch(() => ({}));
-
-                        if (response.ok && (data.sucesso || response.ok)) {
-                            console.log(`Relé ${nomeRele} : ${novoEstado ? 'LIGADO' : 'DESLIGADO'}`);
-                            // Recarregar estado dos relés após 500ms para confirmar salvamento
-                            setTimeout(carregarReles, 500);
-                        } else {
-                            // Reverter se falhar
-                            alert(data.erro || 'Falha ao controlar relé');
+                        if (resposta.ok && dados.sucesso) {
                             sw.classList.toggle('active');
+                            const deviceCard = sw.parentElement;
+                            const details = deviceCard.querySelector('.device-details p');
+                            const icon = deviceCard.querySelector('.device-icon');
+                            const ligado = sw.classList.contains('active');
+                            if (details) { details.textContent = ligado ? 'ATIVO' : 'INATIVO'; details.classList.toggle('active', ligado); }
+                            if (icon) icon.classList.toggle('active', ligado);
+                        } else {
+                            alert(dados.detail || 'Falha ao controlar relé');
                         }
                     } catch (e) {
                         console.error('Erro ao controlar relé:', e);
-                        sw.classList.toggle('active');
                         alert('Erro de conexão ao controlar relé');
                     }
                 });
@@ -1564,25 +1473,23 @@ body {
         // SALVAR SETPOINTS
         // ==========================================
         async function salvarSetpoints() {
-            const ph_min = document.getElementById('ph_min').value.replace(',', '.');
-            const ph_max = document.getElementById('ph_max').value.replace(',', '.');
-            const ce_alvo = document.getElementById('ce_alvo').value.replace(',', '.');
-            const intervalo_bomba = document.getElementById('intervalo_bomba').value;
+            const deviceId = obterDeviceId();
+            const ph_min = parseFloat(document.getElementById('ph_min').value.replace(',', '.'));
+            const ph_max = parseFloat(document.getElementById('ph_max').value.replace(',', '.'));
+            const ce_alvo = parseFloat(document.getElementById('ce_alvo').value.replace(',', '.'));
+            const intervalo_bomba = parseInt(document.getElementById('intervalo_bomba').value, 10);
 
             try {
-                const r = await fetch('/api/setpoints', {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/setpoints`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ ph_min, ph_max, ce_alvo, intervalo_bomba })
+                    body: JSON.stringify({ ph_min, ph_max, ce_alvo, intervalo_bomba }),
                 });
-                const data = await r.json().catch(() => ({}));
-                if (r.ok && data.sucesso) {
-                    alert(data.mensagem || 'Setpoints atualizados');
-                    // Recarrega os setpoints do servidor para confirmar que salvou
-                    setTimeout(carregarSetpoints, 500);
+                const dados = await resposta.json().catch(() => ({}));
+                if (resposta.ok && dados.sucesso) {
+                    alert('Setpoints enviados ao dispositivo.');
                 } else {
-                    alert(data.erro || 'Falha ao atualizar setpoints');
+                    alert(dados.detail || 'Falha ao atualizar setpoints');
                 }
             } catch (e) {
                 console.error('Erro ao salvar setpoints', e);
@@ -1595,16 +1502,9 @@ body {
         // ==========================================
         // GERENCIAMENTO DE LOGOUT
         // ==========================================
-        const handleLogout = async () => {
-            try {
-                const response = await fetch('/api/logout', {
-                    method: 'POST',
-                    credentials: 'same-origin'
-                });
-                if (response.ok) window.location.href = '/tela_login.html';
-            } catch (e) {
-                console.error('Falha no logout:', e);
-            }
+        const handleLogout = () => {
+            limparSessao();
+            window.location.href = '/tela_login.html';
         };
 
         const logoutBtn = document.getElementById('logout-btn');
