@@ -38,6 +38,8 @@
 
         document.getElementById('criarBtn').addEventListener('click', async () => {
             const apelido = document.getElementById('apelido').value.trim() || 'Meu Dispositivo';
+            const criarBtn = document.getElementById('criarBtn');
+            criarBtn.disabled = true;
             try {
                 const resposta = await apiFetch('/api/devices', {
                     method: 'POST',
@@ -47,16 +49,18 @@
                 const dados = await resposta.json().catch(() => ({}));
                 if (!resposta.ok) {
                     alert(dados.detail || 'Falha ao criar dispositivo');
+                    criarBtn.disabled = false;
                     return;
                 }
                 deviceIdCriado = dados.device_id;
                 document.getElementById('deviceIdExibido').textContent = dados.device_id;
                 document.getElementById('deviceSecretExibido').textContent = dados.device_secret;
                 document.getElementById('resultado').style.display = 'block';
-                document.getElementById('criarBtn').disabled = true;
+                criarBtn.disabled = true;
             } catch (e) {
                 console.error('Erro ao criar dispositivo', e);
                 alert('Erro de conexão ao criar dispositivo.');
+                criarBtn.disabled = false;
             }
         });
 
