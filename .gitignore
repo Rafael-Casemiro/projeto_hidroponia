@@ -1,4 +1,5 @@
 firmware/secrets.py
+firmware/device_config.py
 firmware/data/users.json
 __pycache__/
 *.pyc
