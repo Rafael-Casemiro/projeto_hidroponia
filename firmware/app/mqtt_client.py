@@ -1,10 +1,12 @@
 import asyncio
+import time
 import ujson
 from umqtt.robust import MQTTClient
 from app import sensors, storage
 import device_config
 
 _cliente = None
+_ultimo_ping = 0
 
 
 def _ao_receber_mensagem(topico, mensagem):
@@ -16,22 +18,28 @@ def _ao_receber_mensagem(topico, mensagem):
         print(f"[MQTT] Payload inválido recebido: {mensagem}")
         return
 
-    tipo = comando.get("tipo")
-    if tipo == "rele":
-        sensors.acionar_rele(comando.get("rele"), comando.get("acao") == "ligar")
-    elif tipo == "setpoints":
-        storage.atualizar_setpoints(
-            comando.get("ph_min"), comando.get("ph_max"),
-            comando.get("ce_alvo"), comando.get("intervalo_bomba"),
-        )
-    elif tipo == "modo_operacao":
-        storage.alterar_modo_operacao(comando.get("modo"))
-    else:
-        print(f"[MQTT] Tipo de comando desconhecido: {tipo}")
+    try:
+        tipo = comando.get("tipo")
+        if tipo == "rele":
+            sensors.acionar_rele(comando.get("rele"), comando.get("acao") == "ligar")
+        elif tipo == "setpoints":
+            storage.atualizar_setpoints(
+                comando.get("ph_min"), comando.get("ph_max"),
+                comando.get("ce_alvo"), comando.get("intervalo_bomba"),
+            )
+        elif tipo == "modo_operacao":
+            storage.alterar_modo_operacao(comando.get("modo"))
+        else:
+            print(f"[MQTT] Tipo de comando desconhecido: {tipo}")
+    except Exception as e:
+        # Erro no processamento do comando não deve derrubar a conexão MQTT,
+        # que continua saudável — só o payload/comando era inválido.
+        print(f"[MQTT] Erro ao processar comando: {e}")
+        return
 
 
 def _conectar():
-    global _cliente
+    global _cliente, _ultimo_ping
     topico_status = f"devices/{device_config.DEVICE_ID}/status".encode()
     cliente = MQTTClient(
         client_id=device_config.DEVICE_ID,
@@ -50,20 +58,25 @@ def _conectar():
     cliente.subscribe(f"devices/{device_config.DEVICE_ID}/comando".encode())
     print("[MQTT] Conectado e inscrito no tópico de comando.")
     _cliente = cliente
+    _ultimo_ping = time.time()
 
 
 async def loop_mqtt():
     """Tarefa dedicada: verifica mensagens MQTT em intervalo curto (quase
     instantâneo) e reconecta com backoff exponencial em caso de falha, sem
     travar o loop principal (o WDT protege contra travamento total)."""
-    global _cliente
+    global _cliente, _ultimo_ping
     atraso_reconexao = 2
+    intervalo_ping = 15  # segundos — bem menor que o keepalive de 30s
     while True:
         try:
             if _cliente is None:
                 _conectar()
                 atraso_reconexao = 2
             _cliente.check_msg()
+            if time.time() - _ultimo_ping >= intervalo_ping:
+                _cliente.ping()
+                _ultimo_ping = time.time()
             await asyncio.sleep_ms(300)
         except Exception as e:
             print(f"[MQTT] Erro de conexão: {e}. Tentando novamente em {atraso_reconexao}s...")
