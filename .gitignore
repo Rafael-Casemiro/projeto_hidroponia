@@ -1,4 +1,4 @@
-secrets.py
-data/users.json
+firmware/secrets.py
+firmware/data/users.json
 __pycache__/
 *.pyc
