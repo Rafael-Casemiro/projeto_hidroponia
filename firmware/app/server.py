@@ -83,7 +83,11 @@ async def iniciar_servidor():
     except Exception as e:
         print(f"[⚠️ AVISO] Erro ao iniciar logger: {e}")
 
-    iniciar_wdt(timeout_ms=8000)
+    # 20s (não 8s): o handshake MQTT+TLS contra um broker na nuvem é uma
+    # operação bloqueante que compete pelo mesmo loop assíncrono do WDT —
+    # 8s se mostrou curto demais em teste real (reset por watchdog logo
+    # após o boot, durante a primeira tentativa de conexão MQTT).
+    iniciar_wdt(timeout_ms=20000)
 
     wlan = network.WLAN(network.STA_IF)
     ip = wlan.ifconfig()[0] if wlan.isconnected() else '0.0.0.0'

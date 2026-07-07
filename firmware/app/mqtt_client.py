@@ -78,6 +78,10 @@ async def loop_mqtt():
     while True:
         try:
             if _cliente is None:
+                # Alimenta o WDT logo antes do connect()/handshake TLS, que é
+                # bloqueante e não cede o loop assíncrono — dá o máximo de
+                # margem possível para essa operação específica.
+                sensors.alimentar_wdt()
                 _conectar()
                 atraso_reconexao = 2
             _cliente.check_msg()

@@ -31,6 +31,13 @@ def iniciar_wdt(timeout_ms=8000):
     except Exception as e:
         print(f"[WDT] Falha ao iniciar WDT: {e}")
 
+def alimentar_wdt():
+    """Permite que outras tarefas (ex: mqtt_client, antes de uma operação
+    bloqueante conhecida como o handshake TLS) alimentem o WDT sob demanda,
+    sem esperar o próximo ciclo de loop_wdt()."""
+    if _wdt:
+        _wdt.feed()
+
 async def loop_wdt():
     """Task dedicada: alimenta o WDT a cada 2s. Se o event loop travar, o ESP32 reinicia."""
     print("[WDT] Loop de alimentação iniciado.")
