@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <title>Adicionar Dispositivo — HydroPrecision OS</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="config.js"></script>
+    <script src="api.js"></script>
+    <style>
+        body { font-family: sans-serif; max-width: 480px; margin: 60px auto; padding: 0 16px; }
+        input { width: 100%; padding: 10px; margin-bottom: 12px; box-sizing: border-box; }
+        button { padding: 10px 20px; cursor: pointer; }
+        #resultado { display: none; background: #fef3c7; border: 1px solid #f59e0b; padding: 16px; border-radius: 8px; margin-top: 16px; }
+        code { display: block; background: #1f2937; color: #f9fafb; padding: 8px; border-radius: 4px; margin: 6px 0; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <h1>Adicionar Dispositivo</h1>
+    <p>Dê um apelido ao seu ESP32 (ex: "Estufa Principal").</p>
+
+    <label for="apelido">Apelido</label>
+    <input type="text" id="apelido" placeholder="Estufa Principal">
+    <button id="criarBtn">Criar dispositivo</button>
+
+    <div id="resultado">
+        <p><strong>Copie estes valores agora — o <code>device_secret</code> não será exibido novamente.</strong></p>
+        <p>device_id:</p>
+        <code id="deviceIdExibido"></code>
+        <p>device_secret:</p>
+        <code id="deviceSecretExibido"></code>
+        <p>Cole os dois em <code>firmware/device_config.py</code> no ESP32 (ver
+           <code>firmware/device_config.py.example</code>) e reflasheie o dispositivo.</p>
+        <button id="continuarBtn">Já copiei, continuar para o painel</button>
+    </div>
+
+    <script>
+        let deviceIdCriado = null;
+
+        document.getElementById('criarBtn').addEventListener('click', async () => {
+            const apelido = document.getElementById('apelido').value.trim() || 'Meu Dispositivo';
+            const criarBtn = document.getElementById('criarBtn');
+            criarBtn.disabled = true;
+            try {
+                const resposta = await apiFetch('/api/devices', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ apelido }),
+                });
+                const dados = await resposta.json().catch(() => ({}));
+                if (!resposta.ok) {
+                    alert(dados.detail || 'Falha ao criar dispositivo');
+                    criarBtn.disabled = false;
+                    return;
+                }
+                deviceIdCriado = dados.device_id;
+                document.getElementById('deviceIdExibido').textContent = dados.device_id;
+                document.getElementById('deviceSecretExibido').textContent = dados.device_secret;
+                document.getElementById('resultado').style.display = 'block';
+                criarBtn.disabled = true;
+            } catch (e) {
+                console.error('Erro ao criar dispositivo', e);
+                alert('Erro de conexão ao criar dispositivo.');
+                criarBtn.disabled = false;
+            }
+        });
+
+        document.getElementById('continuarBtn').addEventListener('click', () => {
+            if (deviceIdCriado) {
+                salvarDeviceId(deviceIdCriado);
+            }
+            window.location.href = '/painel_principal.html';
+        });
+    </script>
+</body>
+</html>

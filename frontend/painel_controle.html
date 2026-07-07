@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HydroPrecision - Histórico de Dados</title>
+    <title>HydroPrecision - Automação e Controle</title>
     <style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
 @import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0');
@@ -1148,6 +1148,40 @@ body {
      color: var(--primary);
 }
 
+/* --- Ajustes de Grid para Controle --- */
+.control-layout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 24px;
+}
+
+.control-column {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.device-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 0;
+}
+
+.card-compact {
+    min-height: auto !important;
+}
+
+.ph-inputs-container {
+    display: flex;
+    gap: 12px;
+}
+
+.ph-inputs-container .input-with-suffix {
+    flex: 1;
+    min-width: 0; /* Permite que o flex-item encolha além do conteúdo */
+}
+
 @media (max-width:768px) {
      .top-bar {
           display: none;
@@ -1159,25 +1193,46 @@ body {
 
      .main-content {
           margin-top: 10px;
-          padding: 16px;
+          padding: 12px; /* Reduzi um pouco o padding lateral */
           padding-bottom: 80px;
+          width: 100%;
+          overflow-x: hidden;
      }
 
-     .data-table th, .data-table td {
-          padding: 8px;
-          font-size: 0.75rem;
+     .ph-inputs-container {
+          flex-direction: column;
+          gap: 8px;
+     }
+
+     .control-layout-grid {
+          grid-template-columns: 1fr;
+          width: 100%;
+     }
+
+     .device-grid {
+          grid-template-columns: 1fr;
+     }
+
+     .btn-submit {
+          width: 100%;
+          white-space: normal; /* Permite que o texto do botão quebre linha se necessário */
+          height: auto;
+          padding: 14px 8px;
      }
 }
     </style>
+    <script src="config.js"></script>
+    <script src="api.js"></script>
 </head>
 
 <body>
+    <!-- Top Bar -->
     <header class="top-bar">
         <a href="#" class="brand">HydroPrecision</a>
         <nav>
             <a href="painel_principal.html">Monitoramento</a>
-            <a href="painel_controle.html">Controle</a>
-            <a href="historico.html" class="active">Histórico</a>
+            <a href="painel_controle.html" class="active">Controle</a>
+            <a href="historico.html">Histórico</a>
         </nav>
         <div class="actions">
             <button class="logout-btn-nav" id="logout-btn" title="Sair">
@@ -1187,149 +1242,276 @@ body {
     </header>
 
     <div class="app-layout">
+        <!-- Main Content -->
         <main class="main-content">
-            <div
-                style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 32px; flex-wrap: wrap; gap: 16px;">
+            <div class="flex-between" style="margin-bottom: 24px; align-items: flex-end;">
                 <div>
-                    <h1 style="font-size: 2.2rem; font-weight: 900; color: var(--primary);">Histórico de Leituras</h1>
-                    <p style="font-size: 0.95rem; color: var(--text-variant); max-width: 600px; margin-top: 8px;">
-                        Acesse e exporte os registros completos dos sensores do sistema hidropônico.
-                    </p>
+                    <h1 style="font-size: 1.8rem;">Painel de Automação e Controle</h1>
                 </div>
-                <div>
-                    <button class="btn-download" onclick="baixarCSV()">
-                        <span class="material-symbols-outlined" style="font-size: 20px;">download</span>
-                        EXPORTAR DADOS (CSV)
-                    </button>
+                <div class="restricted-badge">
+                    <div class="dot"></div>
+                    Acesso Restrito ao Administrador
                 </div>
             </div>
 
-            <div class="card" style="padding: 0; overflow-x: auto;">
-                <table class="data-table" id="tabela-historico">
-                    <thead style="background: #f8fafc;">
-                        <tr>
-                            <th>DATA E HORA</th>
-                            <th>NÍVEL DE pH</th>
-                            <th>CONDUTIVIDADE (CE)</th>
-                            <th>TEMP. ÁGUA</th>
-                            <th>NÍVEL DA ÁGUA</th>
-                            <th>ESTADO DA BOMBA</th>
-                        </tr>
-                    </thead>
-                    <tbody id="corpo-tabela">
-                        <!-- Os dados serão inseridos via JavaScript -->
-                    </tbody>
-                </table>
+            <div class="control-layout-grid">
+                <!-- Left Column -->
+                <div class="control-column">
+                    <!-- Setpoints -->
+                    <div class="card card-compact">
+                        <h3
+                            style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="font-size: 20px;">tune</span>
+                            Ajuste de Setpoints
+                        </h3>
 
-                <div
-                    style="padding: 16px 24px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: white; font-size: 0.8rem; font-weight: 600; color: var(--text-variant);">
-                    <span id="texto-contagem">Carregando dados...</span>
-                    <span style="color: var(--primary); cursor: pointer;" onclick="carregarHistorico()">Atualizar
-                        histórico</span>
+                        <div class="input-field">
+                            <label>Faixa de pH (Mínimo / Máximo)</label>
+                            <div class="ph-inputs-container">
+                                <div class="input-with-suffix">
+                                    <input id="ph_min" type="text" value="5.0">
+                                    <span class="suffix">MÍN</span>
+                                </div>
+                                <div class="input-with-suffix">
+                                    <input id="ph_max" type="text" value="6.5">
+                                    <span class="suffix">MÁX</span>
+                                </div>
+                            </div>
+                            <div
+                                style="font-size: 0.65rem; color: var(--secondary); font-weight: 700; margin-top: 4px;">
+                                Sistema buscará manter o pH nesta faixa</div>
+                        </div>
+
+                        <div class="input-field">
+                            <label>LIMITE DE CE</label>
+                            <div class="input-with-suffix">
+                                <input id="ce_alvo" type="text" value="2.0">
+                                <span class="suffix">mS/cm</span>
+                            </div>
+                            <div style="font-size: 0.65rem; color: var(--outline); font-weight: 700; margin-top: 4px;">
+                                Ex: 1.2 mS/cm (aprox. 600 PPM)</div>
+                        </div>
+
+                        <div class="input-field">
+                            <label>INTERVALO DA BOMBA</label>
+                            <div class="input-with-suffix">
+                                <input id="intervalo_bomba" type="number" value="15">
+                                <span class="suffix">min</span>
+                            </div>
+                        </div>
+
+                        <button id="saveSetpoints" class="btn-submit" style="width: 100%; padding: 14px;">ATUALIZAR
+                            PARÂMETROS</button>
+                    </div>
+                </div>
+
+                <!-- Right Column -->
+                <div class="control-column">
+                    <!-- Modo de Operação -->
+                    <div class="card card-compact">
+                        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
+                            <span class="material-symbols-outlined" style="font-size: 20px;">settings_suggest</span>
+                            Modo de Operação
+                        </h3>
+                        <div class="segmented-control" id="modo-control">
+                            <button id="btn-manual" class="active" onclick="alterarModo('MANUAL')">MANUAL</button>
+                            <button id="btn-auto" onclick="alterarModo('AUTOMATICO')">AUTOMÁTICO</button>
+                        </div>
+                        <p id="modo-desc" style="font-size: 0.75rem; color: var(--text-variant); margin-top: 12px; line-height: 1.5;">
+                            Controle manual dos atuadores via painel abaixo.
+                        </p>
+                    </div>
+
+                    <div class="card card-compact" style="background: #f8fafc;">
+                        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 4px;">
+                            Controles Manuais</h3>
+                        <p style="font-size: 0.8rem; color: var(--text-variant); margin-bottom: 24px;" id="manual-subtitle">Acionamento
+                            direto de hardware (Apenas Modo Manual)</p>
+
+                        <div class="grid-cards device-grid">
+                            <!-- Device 1 -->
+                            <div class="device-card">
+                                <div class="device-info">
+                                    <div class="device-icon">
+                                        <span class="material-symbols-outlined">arrow_upward</span>
+                                    </div>
+                                    <div class="device-details">
+                                        <h4>Dosadora pH+</h4>
+                                        <p>INATIVO</p>
+                                    </div>
+                                </div>
+                                <div class="switch" data-rele="bomba_ph_up"></div>
+                            </div>
+
+                            <!-- Device 2 -->
+                            <div class="device-card">
+                                <div class="device-info">
+                                    <div class="device-icon">
+                                        <span class="material-symbols-outlined">arrow_downward</span>
+                                    </div>
+                                    <div class="device-details">
+                                        <h4>Dosadora pH-</h4>
+                                        <p>INATIVO</p>
+                                    </div>
+                                </div>
+                                <div class="switch" data-rele="bomba_ph_down"></div>
+                            </div>
+
+                            <!-- Device 3 -->
+                            <div class="device-card">
+                                <div class="device-info">
+                                    <div class="device-icon active">
+                                        <span class="material-symbols-outlined">mode_fan</span>
+                                    </div>
+                                    <div class="device-details">
+                                        <h4>Motobomba</h4>
+                                        <p class="active">ATIVO</p>
+                                    </div>
+                                </div>
+                                <div class="switch active" data-rele="motobomba"></div>
+                            </div>
+
+                            <!-- Device 4 -->
+                            <div class="device-card">
+                                <div class="device-info">
+                                    <div class="device-icon">
+                                        <span class="material-symbols-outlined">valve</span>
+                                    </div>
+                                    <div class="device-details">
+                                        <h4>Válvula Solenoide</h4>
+                                        <p>INATIVO</p>
+                                    </div>
+                                </div>
+                                <div class="switch" data-rele="valvula"></div>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </main>
     </div>
 
     <script>
-        async function carregarHistorico() {
-            const corpoTabela = document.getElementById('corpo-tabela');
-            const textoContagem = document.getElementById('texto-contagem');
+        // ==========================================
+        // MODO DE OPERAÇÃO
+        // ==========================================
+        function aplicarEstadoModo(modo) {
+            const isAuto = modo === 'AUTOMATICO';
+            document.getElementById('btn-manual').classList.toggle('active', !isAuto);
+            document.getElementById('btn-auto').classList.toggle('active', isAuto);
+            document.getElementById('modo-desc').textContent = isAuto
+                ? 'Motobomba cicla a cada intervalo configurado. Válvula abre/fecha pelo sensor de nível.'
+                : 'Controle manual dos atuadores via painel abaixo.';
+
+            const deviceGrid = document.querySelector('.device-grid');
+            if (deviceGrid) {
+                deviceGrid.style.opacity = isAuto ? '0.75' : '1';
+                deviceGrid.style.pointerEvents = isAuto ? 'none' : '';
+            }
+            document.getElementById('manual-subtitle').textContent = isAuto
+                ? 'Monitorando em tempo real — atuadores controlados automaticamente'
+                : 'Acionamento direto de hardware (Apenas Modo Manual)';
+        }
+
+        async function alterarModo(modo) {
+            const deviceId = obterDeviceId();
+            try {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/modo_operacao`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ modo }),
+                });
+                const dados = await resposta.json().catch(() => ({}));
+                if (resposta.ok && dados.sucesso) {
+                    aplicarEstadoModo(modo);
+                } else {
+                    alert(dados.detail || 'Falha ao alterar modo');
+                }
+            } catch (e) {
+                console.error('Erro ao alterar modo:', e);
+                alert('Erro de conexão ao alterar modo');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const token = obterToken();
+            const deviceId = obterDeviceId();
+            if (!token || !deviceId) {
+                window.location.href = '/tela_login.html';
+                return;
+            }
+
+            document.querySelectorAll('.switch').forEach(sw => {
+                sw.addEventListener('click', async () => {
+                    const nomeRele = sw.getAttribute('data-rele');
+                    const estaAtivo = sw.classList.contains('active');
+                    const novoEstado = !estaAtivo;
+                    const deviceId = obterDeviceId();
+
+                    try {
+                        const resposta = await apiFetch(`/api/devices/${deviceId}/comando`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ rele: nomeRele, acao: novoEstado ? 'ligar' : 'desligar' }),
+                        });
+                        const dados = await resposta.json().catch(() => ({}));
+
+                        if (resposta.ok && dados.sucesso) {
+                            sw.classList.toggle('active');
+                            const deviceCard = sw.parentElement;
+                            const details = deviceCard.querySelector('.device-details p');
+                            const icon = deviceCard.querySelector('.device-icon');
+                            const ligado = sw.classList.contains('active');
+                            if (details) { details.textContent = ligado ? 'ATIVO' : 'INATIVO'; details.classList.toggle('active', ligado); }
+                            if (icon) icon.classList.toggle('active', ligado);
+                        } else {
+                            alert(dados.detail || 'Falha ao controlar relé');
+                        }
+                    } catch (e) {
+                        console.error('Erro ao controlar relé:', e);
+                        alert('Erro de conexão ao controlar relé');
+                    }
+                });
+            });
+        });
+
+        // ==========================================
+        // SALVAR SETPOINTS
+        // ==========================================
+        async function salvarSetpoints() {
+            const deviceId = obterDeviceId();
+            const ph_min = parseFloat(document.getElementById('ph_min').value.replace(',', '.'));
+            const ph_max = parseFloat(document.getElementById('ph_max').value.replace(',', '.'));
+            const ce_alvo = parseFloat(document.getElementById('ce_alvo').value.replace(',', '.'));
+            const intervalo_bomba = parseInt(document.getElementById('intervalo_bomba').value, 10);
 
             try {
-                const response = await fetch('/api/historico', { credentials: 'same-origin' });
-
-                if (response.status === 401) {
-                    window.location.href = '/tela_login.html';
-                    return;
-                }
-
-                if (!response.ok) throw new Error('Erro na requisição');
-
-                const data = await response.json();
-                const leituras = data.dados;
-
-                corpoTabela.innerHTML = '';
-
-                leituras.forEach(leitura => {
-                    const tr = document.createElement('tr');
-
-                    // Lógica para cor de destaque no pH se estiver fora da faixa (exemplo)
-                    const phEstilo = (leitura.ph < 5.5 || leitura.ph > 6.5) ? 'style="color: #ef4444; font-weight: bold;"' : '';
-                    const statusClasse = leitura.bomba === 'LIGADA' ? 'status-on' : 'status-off';
-
-                    tr.innerHTML = `
-                        <td style="font-weight: 700; color: var(--text);">${leitura.data}</td>
-                        <td ${phEstilo}>${leitura.ph.toFixed(2)}</td>
-                        <td>${leitura.ce.toFixed(2)} <span style="font-size: 0.7rem; color: var(--outline);">mS/cm</span></td>
-                        <td>${leitura.temp.toFixed(1)} °C</td>
-                        <td style="font-weight: 800; color: var(--primary);">${leitura.nivel}</td>
-                        <td><span class="status-badge ${statusClasse}">${leitura.bomba}</span></td>
-                    `;
-                    corpoTabela.appendChild(tr);
+                const resposta = await apiFetch(`/api/devices/${deviceId}/setpoints`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ph_min, ph_max, ce_alvo, intervalo_bomba }),
                 });
-
-                textoContagem.textContent = `Mostrando as últimas ${leituras.length} leituras`;
-
-            } catch (e) {
-                console.error('Falha ao carregar histórico:', e);
-                textoContagem.textContent = 'Erro ao carregar dados do servidor.';
-            }
-        }
-
-        // Carrega os dados ao abrir a página e atualiza a cada 60s
-        carregarHistorico();
-        setInterval(carregarHistorico, 60000);
-
-        function baixarCSV() {
-            const tabela = document.getElementById('tabela-historico');
-            let csv = [];
-
-            // Pega as linhas da tabela
-            const linhas = tabela.querySelectorAll('tr');
-
-            for (let i = 0; i < linhas.length; i++) {
-                let linha, colunas;
-                linha = [];
-                colunas = linhas[i].querySelectorAll('td, th');
-
-                for (let j = 0; j < colunas.length; j++) {
-                    // Limpa o texto tirando quebras de linha e o texto "mS/cm" para manter o CSV limpo
-                    let texto = colunas[j].innerText.replace(/(\r\n|\n|\r)/gm, " ").trim();
-                    linha.push('"' + texto + '"');
+                const dados = await resposta.json().catch(() => ({}));
+                if (resposta.ok && dados.sucesso) {
+                    alert('Setpoints enviados ao dispositivo.');
+                } else {
+                    alert(dados.detail || 'Falha ao atualizar setpoints');
                 }
-                csv.push(linha.join(','));
-            }
-
-            // Junta as linhas num formato de arquivo e cria o link de download
-            const csvTexto = csv.join('\n');
-            const blob = new Blob([csvTexto], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement("a");
-
-            if (link.download !== undefined) {
-                const url = URL.createObjectURL(blob);
-                link.setAttribute("href", url);
-                link.setAttribute("download", "historico_hydroprecision.csv");
-                link.style.visibility = 'hidden';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
+            } catch (e) {
+                console.error('Erro ao salvar setpoints', e);
+                alert('Erro de conexão ao salvar setpoints');
             }
         }
+
+        document.getElementById('saveSetpoints').addEventListener('click', salvarSetpoints);
 
         // ==========================================
         // GERENCIAMENTO DE LOGOUT
         // ==========================================
-        const handleLogout = async () => {
-            try {
-                const response = await fetch('/api/logout', {
-                    method: 'POST',
-                    credentials: 'same-origin'
-                });
-                if (response.ok) window.location.href = '/tela_login.html';
-            } catch (e) {
-                console.error('Falha no logout:', e);
-            }
+        const handleLogout = () => {
+            limparSessao();
+            window.location.href = '/tela_login.html';
         };
 
         const logoutBtn = document.getElementById('logout-btn');
@@ -1343,11 +1525,11 @@ body {
             <span class="material-symbols-outlined">dashboard</span>
             <span>Início</span>
         </a>
-        <a href="painel_controle.html" class="mobile-nav-item">
+        <a href="painel_controle.html" class="mobile-nav-item active">
             <span class="material-symbols-outlined">tune</span>
             <span>Controle</span>
         </a>
-        <a href="historico.html" class="mobile-nav-item active">
+        <a href="historico.html" class="mobile-nav-item">
             <span class="material-symbols-outlined">history</span>
             <span>Histórico</span>
         </a>
