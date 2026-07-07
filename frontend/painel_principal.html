@@ -1285,130 +1285,48 @@ body {
                     </div>
                 </div>
             </div>
-
-            <!-- Automation Status -->
-            <div class="automation-card">
-                <div class="automation-header">
-                    <h3>Estado da Automação</h3>
-                    <p id="modo-operacao">Carregando...</p>
-                </div>
-                <div id="automation-list">
-                    <!-- Gerado dinamicamente pelo JS -->
-                    <div class="automation-item">
-                        <span>Buscando status...</span>
-                    </div>
-                </div>
-            </div>
     </div>
     </main>
     </div>
+    <script src="config.js"></script>
+    <script src="api.js"></script>
     <script>
         // ==========================================
-        // ATUALIZAR STATUS DA AUTOMAÇÃO (RELÉS E SETPOINTS)
+        // ATUALIZAR ÚLTIMA LEITURA (VIA BACKEND NA NUVEM)
         // ==========================================
-        async function atualizarAutomacao() {
+        async function atualizarUltimaLeitura() {
             try {
-                const response = await fetch('/api/status_sistema?_t=' + new Date().getTime(), {
-                    method: 'GET',
-                    credentials: 'same-origin'
-                });
-
-                if (!response.ok) {
-                    if (response.status === 401) window.location.href = '/tela_login.html';
-                    return;
-                }
-
-                const data = await response.json();
-
-                // 1. Atualiza Modo de Operação
-                const modoEl = document.getElementById('modo-operacao');
-                if (modoEl && data.configuracoes) {
-                    modoEl.textContent = `Modo: ${data.configuracoes.modo_operacao || 'MANUAL'}`;
-                }
-
-                // 2. Atualiza Faixa Ideal (Setpoints) no Card de pH e CE máx
-                if (data.configuracoes && data.configuracoes.setpoints) {
-                    const setpoints = data.configuracoes.setpoints;
-                    const badgeEl = document.getElementById('ph-ideal-badge');
-                    if (badgeEl) {
-                        badgeEl.textContent = `IDEAL: ${parseFloat(setpoints.ph_min).toFixed(1)} - ${parseFloat(setpoints.ph_max).toFixed(1)}`;
-                    }
-                    const ceBadge = document.getElementById('ce-alvo-badge');
-                    if (ceBadge && setpoints.ce_alvo != null) {
-                        ceBadge.textContent = `MÁX: ${parseFloat(setpoints.ce_alvo).toFixed(1)} mS/cm`;
-                    }
-                }
-
-                // 3. Atualiza Lista de Relés (Hardware Status)
-                if (data.reles) {
-                    const container = document.getElementById('automation-list');
-                    if (!container) return;
-
-                    const intervaloBomba = data.configuracoes && data.configuracoes.setpoints
-                        ? data.configuracoes.setpoints.intervalo_bomba : null;
-
-                    const nomesAmigaveis = {
-                        "motobomba": intervaloBomba ? `Bomba Principal · ${intervaloBomba} min` : "Bomba Principal (NFT)",
-                        "valvula": "Válvula de Entrada",
-                        "bomba_ph_up": "Dosadora pH+",
-                        "bomba_ph_down": "Dosadora pH-"
-                    };
-
-                    container.innerHTML = '';
-                    data.reles.forEach(rele => {
-                        const div = document.createElement('div');
-                        div.className = 'automation-item';
-                        const statusClass = rele.status === 'ATIVO' ? 'status-on' : 'status-off';
-                        const statusTexto = rele.status === 'ATIVO' ? 'LIGADO' : 'DESLIGADO';
-
-                        div.innerHTML = `
-                            <span>${nomesAmigaveis[rele.nome] || rele.nome}</span>
-                            <span class="status-badge ${statusClass}">${statusTexto}</span>
-                        `;
-                        container.appendChild(div);
-                    });
-                }
-            } catch (e) {
-                console.warn('Erro ao atualizar status da automação:', e);
-            } finally {
-                // Agenda a próxima atualização do status (menos frequente que sensores)
-                setTimeout(atualizarAutomacao, 5000);
-            }
-        }
-
-        async function atualizarSensores() {
-            try {
-                const r = await fetch('/api/sensores', { credentials: 'same-origin' });
-                if (r.status === 401) {
-                    // não autenticado — redireciona para o login
+                const deviceId = obterDeviceId();
+                if (!deviceId) {
                     window.location.href = '/tela_login.html';
                     return;
                 }
-                if (!r.ok) throw new Error('HTTP ' + r.status);
-                const d = await r.json();
-                if (d) {
+
+                const resposta = await apiFetch(`/api/devices/${deviceId}/leituras?limite=1`);
+                if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
+
+                const leituras = await resposta.json();
+                const ultima = leituras[0];
+                if (ultima) {
                     const setText = (id, v) => {
                         const el = document.getElementById(id);
-                        if (el) el.textContent = v;
-                    }
-                    setText('ph-value', d.ph);
-                    setText('ce-value', d.ce);
-                    setText('tds-value', d.tds || 0);
-                    setText('temp-value', d.temperatura);
-                    setText('nivel-text', d.nivel);
-                    setText('nivel-value', d.nivel);
+                        if (el) el.textContent = (v === null || v === undefined) ? '—' : v;
+                    };
+                    setText('ph-value', ultima.ph);
+                    setText('ce-value', ultima.ce);
+                    setText('tds-value', ultima.tds ?? 0);
+                    setText('temp-value', ultima.temperatura);
+                    setText('nivel-text', ultima.nivel);
+                    setText('nivel-value', ultima.nivel);
                 }
             } catch (e) {
-                console.warn('Falha ao obter sensores:', e);
+                console.warn('Falha ao obter última leitura:', e);
             } finally {
-                // Agenda a próxima atualização apenas após a conclusão da atual para evitar flood
-                setTimeout(atualizarSensores, 2000);
+                setTimeout(atualizarUltimaLeitura, 15000);
             }
         }
 
-        // Inicia a cadeia de atualizações
-        atualizarSensores();
-        atualizarAutomacao();
+        atualizarUltimaLeitura();
 
         // ==========================================
         // GERENCIAMENTO DE LOGOUT
@@ -1416,21 +1334,9 @@ body {
         const logoutBtn = document.getElementById('logout-btn');
         const logoutBtnMobile = document.getElementById('logout-btn-mobile');
 
-        const handleLogout = async () => {
-            try {
-                const response = await fetch('/api/logout', {
-                    method: 'POST',
-                    credentials: 'same-origin'
-                });
-
-                if (response.ok) {
-                    window.location.href = '/tela_login.html';
-                } else {
-                    console.error('Erro ao fazer logout');
-                }
-            } catch (e) {
-                console.error('Falha no logout:', e);
-            }
+        const handleLogout = () => {
+            limparSessao();
+            window.location.href = '/tela_login.html';
         };
 
         if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
