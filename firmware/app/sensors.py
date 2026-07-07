@@ -357,7 +357,7 @@ async def atualizar_leituras_cache():
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
             agora = time.time()
 
-            if CACHE_SENSORES["ultima_atualizacao"]:
+            if CACHE_SENSORES["ph"] != 0.0 or CACHE_SENSORES["temperatura"] != 0.0:
                 telemetria.enviar_telemetria({
                     "ph": CACHE_SENSORES["ph"],
                     "ce": CACHE_SENSORES["ce"],

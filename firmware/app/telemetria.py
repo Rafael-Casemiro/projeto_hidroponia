@@ -1,5 +1,6 @@
 import ujson
 import urequests
+import usocket
 import device_config
 
 
@@ -10,6 +11,7 @@ def enviar_telemetria(dados):
     automação local do ESP32 nunca depende do resultado desta chamada.
     """
     try:
+        usocket.setdefaulttimeout(10)
         resposta = urequests.post(
             f"{device_config.BACKEND_URL}/api/devices/{device_config.DEVICE_ID}/telemetria",
             headers={
