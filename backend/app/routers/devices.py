@@ -1,0 +1,176 @@
+import json
+from typing import Callable
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.deps import autenticar_dispositivo, exigir_nivel_admin, get_current_user, get_device_membership, get_publicador_comando
+from app.models import Device, DeviceMember, Leitura, LogComando, User
+from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest, ModoOperacaoRequest, SetpointsRequest
+from app.security import gerar_device_id, gerar_device_secret, hash_device_secret
+
+router = APIRouter(prefix="/api/devices", tags=["devices"])
+
+
+@router.post("", response_model=DeviceCriadoResponse, status_code=status.HTTP_201_CREATED)
+def criar_device(
+    dados: CriarDeviceRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    device_id = gerar_device_id()
+    device_secret = gerar_device_secret()
+    device = Device(
+        device_id=device_id,
+        device_secret_hash=hash_device_secret(device_secret),
+        owner_user_id=usuario.id,
+        apelido=dados.apelido,
+    )
+    db.add(device)
+    db.add(DeviceMember(device_id=device_id, user_id=usuario.id, nivel="admin"))
+    db.commit()
+    return DeviceCriadoResponse(device_id=device_id, device_secret=device_secret, apelido=dados.apelido)
+
+
+@router.get("", response_model=list[DeviceResponse])
+def listar_devices(usuario: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    membros = db.query(DeviceMember).filter(DeviceMember.user_id == usuario.id).all()
+    resultado = []
+    for membro in membros:
+        device = db.get(Device, membro.device_id)
+        resultado.append(DeviceResponse(
+            device_id=device.device_id,
+            apelido=device.apelido,
+            nivel=membro.nivel,
+            ultimo_visto_em=device.ultimo_visto_em,
+        ))
+    return resultado
+
+
+@router.post("/{device_id}/comando")
+def enviar_comando(
+    device_id: str,
+    dados: ComandoRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
+):
+    membro = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro)
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, {"tipo": "rele", "rele": dados.rele, "acao": dados.acao})
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele=dados.rele, acao=dados.acao))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
+    return {"sucesso": True}
+
+
+@router.post("/{device_id}/telemetria", status_code=status.HTTP_201_CREATED)
+def receber_telemetria(
+    device_id: str,
+    dados: TelemetriaRequest,
+    device: Device = Depends(autenticar_dispositivo),
+    db: Session = Depends(get_db),
+):
+    if device.device_id != device_id:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciais não correspondem ao dispositivo da URL.")
+    leitura = Leitura(device_id=device_id, **dados.model_dump())
+    db.add(leitura)
+    device.ultimo_visto_em = datetime.now(timezone.utc)
+    db.commit()
+    return {"sucesso": True}
+
+
+@router.get("/{device_id}/leituras", response_model=list[LeituraResponse])
+def listar_leituras(
+    device_id: str,
+    limite: int = Query(50, ge=1, le=500),
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_device_membership(device_id, usuario, db)
+    return (
+        db.query(Leitura)
+        .filter(Leitura.device_id == device_id)
+        .order_by(Leitura.timestamp.desc())
+        .limit(limite)
+        .all()
+    )
+
+
+@router.post("/{device_id}/setpoints")
+def enviar_setpoints(
+    device_id: str,
+    dados: SetpointsRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
+):
+    membro = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro)
+    payload = {
+        "tipo": "setpoints",
+        "ph_min": dados.ph_min,
+        "ph_max": dados.ph_max,
+        "ce_alvo": dados.ce_alvo,
+        "intervalo_bomba": dados.intervalo_bomba,
+    }
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, payload)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="setpoints", acao=json.dumps(payload)))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
+    return {"sucesso": True}
+
+
+@router.post("/{device_id}/modo_operacao")
+def enviar_modo_operacao(
+    device_id: str,
+    dados: ModoOperacaoRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
+):
+    membro = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro)
+    if dados.modo not in ("AUTOMATICO", "MANUAL"):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modo inválido. Use AUTOMATICO ou MANUAL.")
+    payload = {"tipo": "modo_operacao", "modo": dados.modo}
+
+    # Publish MQTT command with error handling
+    try:
+        publicar(device_id, payload)
+    except Exception as e:
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+
+    # Log command with graceful failure (physical command was already sent)
+    try:
+        db.add(LogComando(device_id=device_id, user_id=usuario.id, rele="modo_operacao", acao=dados.modo))
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        print(f"[AUDITORIA] Falha ao registrar log_comandos para device {device_id}: {e}")
+
+    return {"sucesso": True}

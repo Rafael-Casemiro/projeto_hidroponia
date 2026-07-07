@@ -1,0 +1,79 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class RegistrarUsuarioRequest(BaseModel):
+    email: EmailStr
+    senha: str = Field(min_length=8)
+    nome: str
+
+
+class UsuarioResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    email: str
+    nome: str
+
+
+class LoginRequest(BaseModel):
+    email: EmailStr
+    senha: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class CriarDeviceRequest(BaseModel):
+    apelido: str
+
+
+class DeviceCriadoResponse(BaseModel):
+    device_id: str
+    device_secret: str
+    apelido: str
+
+
+class DeviceResponse(BaseModel):
+    device_id: str
+    apelido: str
+    nivel: str
+    ultimo_visto_em: datetime | None
+
+
+class TelemetriaRequest(BaseModel):
+    ph: float | None = None
+    ce: float | None = None
+    tds: float | None = None
+    temperatura: float | None = None
+    nivel: str | None = None
+
+
+class LeituraResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    timestamp: datetime
+    ph: float | None
+    ce: float | None
+    tds: float | None
+    temperatura: float | None
+    nivel: str | None
+
+
+class ComandoRequest(BaseModel):
+    rele: str
+    acao: str  # "ligar" | "desligar"
+
+
+class SetpointsRequest(BaseModel):
+    ph_min: float
+    ph_max: float
+    ce_alvo: float
+    intervalo_bomba: int
+
+
+class ModoOperacaoRequest(BaseModel):
+    modo: str  # "AUTOMATICO" | "MANUAL"
