@@ -329,6 +329,14 @@
             this.textContent = modoCadastro ? 'Já tenho conta' : 'Cadastre-se';
         });
 
+        function extrairMensagemErro(dados, padrao) {
+            if (typeof dados.detail === 'string') return dados.detail;
+            if (Array.isArray(dados.detail) && dados.detail.length > 0) {
+                return dados.detail.map(e => e.msg || JSON.stringify(e)).join('; ');
+            }
+            return padrao;
+        }
+
         async function selecionarDispositivoERedirecionar() {
             const resposta = await apiFetch('/api/devices');
             const dispositivos = await resposta.json().catch(() => []);
@@ -341,28 +349,28 @@
         }
 
         async function doCadastro(email, senha, nome) {
-            const resposta = await apiFetch('/api/auth/registrar', {
+            const resposta = await fetch(`${API_BASE_URL}/api/auth/registrar`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, senha, nome }),
             });
             const dados = await resposta.json().catch(() => ({}));
             if (!resposta.ok) {
-                alert(dados.detail || 'Falha ao cadastrar');
+                alert(extrairMensagemErro(dados, 'Falha ao cadastrar'));
                 return false;
             }
             return true;
         }
 
         async function doLogin(email, senha) {
-            const resposta = await apiFetch('/api/auth/login', {
+            const resposta = await fetch(`${API_BASE_URL}/api/auth/login`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ email, senha }),
             });
             const dados = await resposta.json().catch(() => ({}));
             if (!resposta.ok) {
-                alert(dados.detail || 'E-mail ou senha inválidos');
+                alert(extrairMensagemErro(dados, 'E-mail ou senha inválidos'));
                 return false;
             }
             salvarSessao(dados.access_token);
