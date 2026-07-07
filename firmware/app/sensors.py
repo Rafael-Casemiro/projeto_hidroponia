@@ -223,6 +223,8 @@ async def atualizar_leituras_cache():
 
     ultimo_ts_ph = 0
     ultimo_ts_tds = 0
+    ultimo_ts_telemetria = 0
+    INTERVALO_TELEMETRIA = 30  # segundos
 
     # Cache de configurações (evita leitura de disco a cada segundo)
     ultimo_refresh_config = 0
@@ -357,14 +359,16 @@ async def atualizar_leituras_cache():
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
             agora = time.time()
 
-            if CACHE_SENSORES["ph"] != 0.0 or CACHE_SENSORES["temperatura"] != 0.0:
-                telemetria.enviar_telemetria({
-                    "ph": CACHE_SENSORES["ph"],
-                    "ce": CACHE_SENSORES["ce"],
-                    "tds": CACHE_SENSORES.get("tds"),
-                    "temperatura": CACHE_SENSORES["temperatura"],
-                    "nivel": obter_nivel_str(),
-                })
+            if agora - ultimo_ts_telemetria >= INTERVALO_TELEMETRIA:
+                if CACHE_SENSORES["ph"] != 0.0 or CACHE_SENSORES["temperatura"] != 0.0:
+                    telemetria.enviar_telemetria({
+                        "ph": CACHE_SENSORES["ph"],
+                        "ce": CACHE_SENSORES["ce"],
+                        "tds": CACHE_SENSORES.get("tds"),
+                        "temperatura": CACHE_SENSORES["temperatura"],
+                        "nivel": obter_nivel_str(),
+                    })
+                ultimo_ts_telemetria = agora
 
             if agora - ultimo_log >= INTERVALO_LOG:
                 t_struct = time.localtime(agora)

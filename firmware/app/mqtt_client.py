@@ -1,9 +1,13 @@
 import asyncio
 import time
 import ujson
-from umqtt.robust import MQTTClient
+from umqtt.simple import MQTTClient
 from app import sensors, storage
-import device_config
+
+try:
+    import device_config
+except ImportError:
+    device_config = None
 
 _cliente = None
 _ultimo_ping = 0
@@ -66,6 +70,9 @@ async def loop_mqtt():
     instantâneo) e reconecta com backoff exponencial em caso de falha, sem
     travar o loop principal (o WDT protege contra travamento total)."""
     global _cliente, _ultimo_ping
+    if device_config is None:
+        print("[MQTT] device_config não encontrado — recursos de nuvem desativados.")
+        return
     atraso_reconexao = 2
     intervalo_ping = 15  # segundos — bem menor que o keepalive de 30s
     while True:

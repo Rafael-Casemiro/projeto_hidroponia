@@ -1,7 +1,10 @@
 import ujson
 import urequests
-import usocket
-import device_config
+
+try:
+    import device_config
+except ImportError:
+    device_config = None
 
 
 def enviar_telemetria(dados):
@@ -10,8 +13,9 @@ def enviar_telemetria(dados):
     Falha silenciosamente (log local, tenta de novo no próximo ciclo) — a
     automação local do ESP32 nunca depende do resultado desta chamada.
     """
+    if device_config is None:
+        return
     try:
-        usocket.setdefaulttimeout(10)
         resposta = urequests.post(
             f"{device_config.BACKEND_URL}/api/devices/{device_config.DEVICE_ID}/telemetria",
             headers={
@@ -20,6 +24,7 @@ def enviar_telemetria(dados):
                 "X-Device-Secret": device_config.DEVICE_SECRET,
             },
             data=ujson.dumps(dados),
+            timeout=5,
         )
         resposta.close()
     except Exception as e:
