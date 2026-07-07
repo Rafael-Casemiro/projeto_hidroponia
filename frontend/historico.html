@@ -1259,8 +1259,9 @@ body {
                         <td ${phEstilo}>${ph.toFixed(2)}</td>
                         <td>${ce.toFixed(2)} <span style="font-size: 0.7rem; color: var(--outline);">mS/cm</span></td>
                         <td>${temperatura.toFixed(1)} °C</td>
-                        <td style="font-weight: 800; color: var(--primary);">${leitura.nivel ?? '—'}</td>
+                        <td style="font-weight: 800; color: var(--primary);"></td>
                     `;
+                    tr.querySelector('td:last-child').textContent = leitura.nivel ?? '—';
                     corpoTabela.appendChild(tr);
                 });
 

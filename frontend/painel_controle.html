@@ -1435,6 +1435,13 @@ body {
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            const token = obterToken();
+            const deviceId = obterDeviceId();
+            if (!token || !deviceId) {
+                window.location.href = '/tela_login.html';
+                return;
+            }
+
             document.querySelectorAll('.switch').forEach(sw => {
                 sw.addEventListener('click', async () => {
                     const nomeRele = sw.getAttribute('data-rele');
