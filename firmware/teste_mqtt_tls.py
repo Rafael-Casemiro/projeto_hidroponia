@@ -9,7 +9,7 @@ conectado (ver boot.py).
 """
 import gc
 import time
-from umqtt.robust import MQTTClient
+from umqtt.simple import MQTTClient
 import device_config
 
 print(f"[TESTE] RAM livre antes de conectar: {gc.mem_free()} bytes")
