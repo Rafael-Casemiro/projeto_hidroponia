@@ -5,6 +5,7 @@ import asyncio
 import network
 from app import logger
 from app import storage
+from app import telemetria
 from app.drivers.ph_sensor import obter_ph_estavel
 from app.drivers.tds_sensor import init_hardware, medir_tds_estavel
 
@@ -355,7 +356,16 @@ async def atualizar_leituras_cache():
             # Atualiza o timestamp de saúde do sensor e processa o LOGGER
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
             agora = time.time()
-            
+
+            if CACHE_SENSORES["ultima_atualizacao"]:
+                telemetria.enviar_telemetria({
+                    "ph": CACHE_SENSORES["ph"],
+                    "ce": CACHE_SENSORES["ce"],
+                    "tds": CACHE_SENSORES.get("tds"),
+                    "temperatura": CACHE_SENSORES["temperatura"],
+                    "nivel": obter_nivel_str(),
+                })
+
             if agora - ultimo_log >= INTERVALO_LOG:
                 t_struct = time.localtime(agora)
                 data_formatada = "{:02d}/{:02d}/{} - {:02d}:{:02d}".format(
@@ -380,6 +390,17 @@ async def atualizar_leituras_cache():
                 rele_ph_down.value(RELE_DESLIGADO)
             await asyncio.sleep(5)
 
+def obter_nivel_str():
+    """Lógica do Sensor de Nível (Leitura Instantânea Digital).
+
+    Na boia PH2 90º com Pull-Up: quando a boia desce (sem água), o circuito
+    se abre (HIGH = 1); quando a boia sobe (com água), o circuito se fecha
+    pro GND (LOW = 0). Pode inverter aqui se a instalação mecânica for diferente.
+    """
+    if sensor_nivel is None:
+        return "OK"
+    return "VAZIO" if sensor_nivel.value() == 0 else "CHEIO"
+
 def obter_todas_leituras():
     """Retorna os dados do cache instantaneamente sem tocar no disco"""
     ph_val = CACHE_SENSORES["ph"]
@@ -393,16 +414,9 @@ def obter_todas_leituras():
         ce_val = "Lendo..."
         tds_val = "Lendo..."
         temp_val = "Lendo..."
-        
-    # Lógica do Sensor de Nível (Leitura Instantânea Digital)
-    nivel_val = "OK"
-    if sensor_nivel is not None:
-        # Na boia PH2 90º com Pull-Up:
-        # Quando a boia desce (sem água), o circuito se abre (HIGH = 1).
-        # Quando a boia sobe (com água), o circuito se fecha pro GND (LOW = 0).
-        # Pode inverter aqui se a sua instalação mecânica for diferente.
-        nivel_val = "VAZIO" if sensor_nivel.value() == 0 else "CHEIO"
-        
+
+    nivel_val = obter_nivel_str()
+
     dados = {
         "ph": ph_val,
         "ce": ce_val,
