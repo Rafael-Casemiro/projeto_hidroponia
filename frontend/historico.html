@@ -1169,6 +1169,8 @@ body {
      }
 }
     </style>
+    <script src="config.js"></script>
+    <script src="api.js"></script>
 </head>
 
 <body>
@@ -1213,7 +1215,6 @@ body {
                             <th>CONDUTIVIDADE (CE)</th>
                             <th>TEMP. ÁGUA</th>
                             <th>NÍVEL DA ÁGUA</th>
-                            <th>ESTADO DA BOMBA</th>
                         </tr>
                     </thead>
                     <tbody id="corpo-tabela">
@@ -1237,47 +1238,39 @@ body {
             const textoContagem = document.getElementById('texto-contagem');
 
             try {
-                const response = await fetch('/api/historico', { credentials: 'same-origin' });
+                const deviceId = obterDeviceId();
+                const resposta = await apiFetch(`/api/devices/${deviceId}/leituras?limite=50`);
 
-                if (response.status === 401) {
-                    window.location.href = '/tela_login.html';
-                    return;
-                }
+                if (!resposta.ok) throw new Error('Erro na requisição: HTTP ' + resposta.status);
 
-                if (!response.ok) throw new Error('Erro na requisição');
-
-                const data = await response.json();
-                const leituras = data.dados;
-
+                const leituras = await resposta.json();
                 corpoTabela.innerHTML = '';
 
                 leituras.forEach(leitura => {
                     const tr = document.createElement('tr');
-
-                    // Lógica para cor de destaque no pH se estiver fora da faixa (exemplo)
-                    const phEstilo = (leitura.ph < 5.5 || leitura.ph > 6.5) ? 'style="color: #ef4444; font-weight: bold;"' : '';
-                    const statusClasse = leitura.bomba === 'LIGADA' ? 'status-on' : 'status-off';
+                    const dataFormatada = new Date(leitura.timestamp).toLocaleString('pt-BR');
+                    const ph = leitura.ph ?? 0;
+                    const ce = leitura.ce ?? 0;
+                    const temperatura = leitura.temperatura ?? 0;
+                    const phEstilo = (ph < 5.5 || ph > 6.5) ? 'style="color: #ef4444; font-weight: bold;"' : '';
 
                     tr.innerHTML = `
-                        <td style="font-weight: 700; color: var(--text);">${leitura.data}</td>
-                        <td ${phEstilo}>${leitura.ph.toFixed(2)}</td>
-                        <td>${leitura.ce.toFixed(2)} <span style="font-size: 0.7rem; color: var(--outline);">mS/cm</span></td>
-                        <td>${leitura.temp.toFixed(1)} °C</td>
-                        <td style="font-weight: 800; color: var(--primary);">${leitura.nivel}</td>
-                        <td><span class="status-badge ${statusClasse}">${leitura.bomba}</span></td>
+                        <td style="font-weight: 700; color: var(--text);">${dataFormatada}</td>
+                        <td ${phEstilo}>${ph.toFixed(2)}</td>
+                        <td>${ce.toFixed(2)} <span style="font-size: 0.7rem; color: var(--outline);">mS/cm</span></td>
+                        <td>${temperatura.toFixed(1)} °C</td>
+                        <td style="font-weight: 800; color: var(--primary);">${leitura.nivel ?? '—'}</td>
                     `;
                     corpoTabela.appendChild(tr);
                 });
 
                 textoContagem.textContent = `Mostrando as últimas ${leituras.length} leituras`;
-
             } catch (e) {
                 console.error('Falha ao carregar histórico:', e);
                 textoContagem.textContent = 'Erro ao carregar dados do servidor.';
             }
         }
 
-        // Carrega os dados ao abrir a página e atualiza a cada 60s
         carregarHistorico();
         setInterval(carregarHistorico, 60000);
 
@@ -1320,16 +1313,9 @@ body {
         // ==========================================
         // GERENCIAMENTO DE LOGOUT
         // ==========================================
-        const handleLogout = async () => {
-            try {
-                const response = await fetch('/api/logout', {
-                    method: 'POST',
-                    credentials: 'same-origin'
-                });
-                if (response.ok) window.location.href = '/tela_login.html';
-            } catch (e) {
-                console.error('Falha no logout:', e);
-            }
+        const handleLogout = () => {
+            limparSessao();
+            window.location.href = '/tela_login.html';
         };
 
         const logoutBtn = document.getElementById('logout-btn');
