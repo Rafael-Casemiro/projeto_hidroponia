@@ -262,6 +262,8 @@
     }
 
     </style>
+    <script src="config.js"></script>
+    <script src="api.js"></script>
 </head>
 
 <body class="login-body">
@@ -273,9 +275,9 @@
 
             <form action="#" method="POST" onsubmit="return false;">
                 <div class="form-group">
-                    <label>USUÁRIO</label>
+                    <label>E-MAIL</label>
                     <div class="input-wrapper">
-                            <input id="usuario" name="usuario" type="text" placeholder="nome.usuario" autocomplete="username">
+                            <input id="usuario" name="usuario" type="text" placeholder="seu@email.com" autocomplete="username">
                             <span class="material-symbols-outlined">person</span>
                         </div>
                 </div>
@@ -292,16 +294,23 @@
                     ENTRAR NO SISTEMA
                     <span class="material-symbols-outlined" style="font-size: 18px;">arrow_forward</span>
                 </button>
+
+                <p style="text-align:center; margin-top:12px; font-size:0.85rem;">
+                    Não tem conta?
+                    <a href="#" id="toggleCadastro" style="color: var(--primary); font-weight:700;">Cadastre-se</a>
+                </p>
+                <div id="campoNome" style="display:none; margin-top:12px;">
+                    <label for="nome">Nome</label>
+                    <input type="text" id="nome" placeholder="Seu nome">
+                </div>
             </form>
         </section>
     </div>
 
 
     <script>
-        // Função para mostrar/esconder a senha
-        document.getElementById('toggleSenha').addEventListener('click', function() {
+        document.getElementById('toggleSenha').addEventListener('click', function () {
             const senhaInput = document.getElementById('senha');
-            
             if (senhaInput.type === 'password') {
                 senhaInput.type = 'text';
                 this.textContent = 'visibility';
@@ -311,32 +320,74 @@
             }
         });
 
-        // Login AJAX
-        async function doLogin() {
-            const usuario = document.getElementById('usuario').value.trim();
-            const senha = document.getElementById('senha').value;
+        let modoCadastro = false;
+        document.getElementById('toggleCadastro').addEventListener('click', function (e) {
+            e.preventDefault();
+            modoCadastro = !modoCadastro;
+            document.getElementById('campoNome').style.display = modoCadastro ? 'block' : 'none';
+            document.getElementById('loginBtn').textContent = modoCadastro ? 'Cadastrar' : 'Entrar';
+            this.textContent = modoCadastro ? 'Já tenho conta' : 'Cadastre-se';
+        });
 
-            try {
-                const resp = await fetch('/api/login', {
-                    method: 'POST',
-                    headers: {'Content-Type': 'application/json'},
-                    credentials: 'same-origin',
-                    body: JSON.stringify({ usuario, senha })
-                });
-
-                const data = await resp.json().catch(() => ({}));
-                if (resp.ok && data.sucesso) {
-                    window.location.href = data.redirecionar || '/painel_principal.html';
-                } else {
-                    alert(data.mensagem || 'Falha no login');
-                }
-            } catch (e) {
-                console.error('Erro no login', e);
-                alert('Erro de conexão. Verifique o servidor.');
+        async function selecionarDispositivoERedirecionar() {
+            const resposta = await apiFetch('/api/devices');
+            const dispositivos = await resposta.json().catch(() => []);
+            if (Array.isArray(dispositivos) && dispositivos.length > 0) {
+                salvarDeviceId(dispositivos[0].device_id);
+                window.location.href = '/painel_principal.html';
+            } else {
+                window.location.href = '/tela_adicionar_dispositivo.html';
             }
         }
 
-        document.getElementById('loginBtn').addEventListener('click', doLogin);
+        async function doCadastro(email, senha, nome) {
+            const resposta = await apiFetch('/api/auth/registrar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, senha, nome }),
+            });
+            const dados = await resposta.json().catch(() => ({}));
+            if (!resposta.ok) {
+                alert(dados.detail || 'Falha ao cadastrar');
+                return false;
+            }
+            return true;
+        }
+
+        async function doLogin(email, senha) {
+            const resposta = await apiFetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, senha }),
+            });
+            const dados = await resposta.json().catch(() => ({}));
+            if (!resposta.ok) {
+                alert(dados.detail || 'E-mail ou senha inválidos');
+                return false;
+            }
+            salvarSessao(dados.access_token);
+            return true;
+        }
+
+        async function aoClicarEntrar() {
+            const email = document.getElementById('usuario').value.trim();
+            const senha = document.getElementById('senha').value;
+
+            try {
+                if (modoCadastro) {
+                    const nome = document.getElementById('nome').value.trim();
+                    const cadastrado = await doCadastro(email, senha, nome);
+                    if (!cadastrado) return;
+                }
+                const logado = await doLogin(email, senha);
+                if (logado) await selecionarDispositivoERedirecionar();
+            } catch (e) {
+                console.error('Erro no login/cadastro', e);
+                alert('Erro de conexão. Verifique sua internet ou tente novamente mais tarde.');
+            }
+        }
+
+        document.getElementById('loginBtn').addEventListener('click', aoClicarEntrar);
     </script>
 </body>
 
