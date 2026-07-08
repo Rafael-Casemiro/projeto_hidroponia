@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import time
 import ujson
 from umqtt.simple import MQTTClient
@@ -80,8 +81,14 @@ async def loop_mqtt():
             if _cliente is None:
                 # Alimenta o WDT logo antes do connect()/handshake TLS, que é
                 # bloqueante e não cede o loop assíncrono — dá o máximo de
-                # margem possível para essa operação específica.
+                # margem possível para essa operação específica. Também força
+                # uma coleta de lixo antes: o handshake TLS (RSA) precisa de
+                # um bloco contíguo razoável de RAM livre, e o resto do
+                # firmware (servidor web, sensores) já está todo carregado
+                # nesse ponto, diferente do teste isolado.
                 sensors.alimentar_wdt()
+                gc.collect()
+                print(f"[MQTT] RAM livre antes de conectar: {gc.mem_free()} bytes")
                 _conectar()
                 atraso_reconexao = 2
             _cliente.check_msg()
