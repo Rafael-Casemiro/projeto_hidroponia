@@ -5,6 +5,7 @@ import asyncio
 import gc
 import network
 from app.sensors import atualizar_leituras_cache, iniciar_wdt, loop_wdt
+from app.mqtt_client import loop_mqtt
 
 gc.collect()
 from app.routes import registrar_rotas
@@ -82,7 +83,12 @@ async def iniciar_servidor():
     except Exception as e:
         print(f"[⚠️ AVISO] Erro ao iniciar logger: {e}")
 
-    iniciar_wdt(timeout_ms=8000)
+    # 40s (não 20s): em teste real, uma tentativa de handshake MQTT+TLS com
+    # falha de alocação de memória (heap fragmentado) pode travar dentro do
+    # próprio umqtt/mbedTLS por mais de 20s sem lançar exceção — o socket
+    # interno não tem timeout configurável. 20s ainda causou abort do task
+    # watchdog do ESP-IDF nesse cenário.
+    iniciar_wdt(timeout_ms=40000)
 
     wlan = network.WLAN(network.STA_IF)
     ip = wlan.ifconfig()[0] if wlan.isconnected() else '0.0.0.0'
@@ -94,6 +100,7 @@ async def iniciar_servidor():
 
     asyncio.create_task(loop_wdt())
     asyncio.create_task(loop_sensores_async())
+    asyncio.create_task(loop_mqtt())
     print("\n[SENSORS] Monitoramento assíncrono reativado.")
 
     # Inicia o servidor de forma assíncrona
