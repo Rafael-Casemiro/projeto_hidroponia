@@ -83,11 +83,12 @@ async def iniciar_servidor():
     except Exception as e:
         print(f"[⚠️ AVISO] Erro ao iniciar logger: {e}")
 
-    # 20s (não 8s): o handshake MQTT+TLS contra um broker na nuvem é uma
-    # operação bloqueante que compete pelo mesmo loop assíncrono do WDT —
-    # 8s se mostrou curto demais em teste real (reset por watchdog logo
-    # após o boot, durante a primeira tentativa de conexão MQTT).
-    iniciar_wdt(timeout_ms=20000)
+    # 40s (não 20s): em teste real, uma tentativa de handshake MQTT+TLS com
+    # falha de alocação de memória (heap fragmentado) pode travar dentro do
+    # próprio umqtt/mbedTLS por mais de 20s sem lançar exceção — o socket
+    # interno não tem timeout configurável. 20s ainda causou abort do task
+    # watchdog do ESP-IDF nesse cenário.
+    iniciar_wdt(timeout_ms=40000)
 
     wlan = network.WLAN(network.STA_IF)
     ip = wlan.ifconfig()[0] if wlan.isconnected() else '0.0.0.0'

@@ -3,7 +3,6 @@ import gc
 import time
 import ujson
 from umqtt.simple import MQTTClient
-from app import sensors, storage
 
 try:
     import device_config
@@ -16,7 +15,14 @@ _ultimo_ping = 0
 
 def _ao_receber_mensagem(topico, mensagem):
     """Despacha o comando recebido para a mesma lógica já usada pelo painel local —
-    sem duplicar controle de hardware nem de configuração de cultivo."""
+    sem duplicar controle de hardware nem de configuração de cultivo.
+
+    Import de sensors/storage é local (não no topo do módulo): mqtt_client é
+    importado por main.py antes de app.server, e um import de sensors aqui
+    carregaria drivers/ADC/logger antes da primeira tentativa de conexão,
+    reduzindo o bloco de RAM contígua disponível para o handshake TLS."""
+    from app import sensors, storage
+
     try:
         comando = ujson.loads(mensagem)
     except ValueError:
@@ -78,6 +84,41 @@ def _conectar():
     _ultimo_ping = time.time()
 
 
+def publicar_telemetria(dados):
+    """Publica a leitura atual em devices/{DEVICE_ID}/telemetria, reaproveitando
+    a conexão MQTT já aberta — evita o handshake TLS independente que uma
+    requisição HTTPS exigiria. Esta placa não tem RAM contígua suficiente
+    para duas sessões TLS simultâneas (confirmado em teste real: ENOMEM ao
+    tentar HTTPS com o MQTT conectado, e reconexão MQTT impossível depois de
+    desconectada, já que o heap fica fragmentado assim que Microdot e
+    sensores carregam). Best-effort: sem conexão, não publica e tenta de
+    novo no próximo ciclo."""
+    if _cliente is None:
+        return
+    topico = f"devices/{device_config.DEVICE_ID}/telemetria".encode()
+    try:
+        _cliente.publish(topico, ujson.dumps(dados).encode())
+    except Exception as e:
+        print(f"[MQTT] Falha ao publicar telemetria: {e}")
+
+
+def conectar_inicial():
+    """Tenta uma conexão MQTT síncrona o mais cedo possível no boot — antes de
+    main.py importar app.server, que instancia o Microdot e registra as rotas.
+    Esse é o único momento em que existe um bloco contíguo de RAM grande o
+    bastante para o handshake TLS/RSA (visto em teste real: a mesma conexão
+    que falha com heap fragmentado depois do boot completo funciona aqui).
+    Falha aqui não é fatal — loop_mqtt() assume o backoff normal depois."""
+    if device_config is None:
+        return
+    try:
+        gc.collect()
+        print(f"[MQTT] RAM livre antes de conectar (boot): {gc.mem_free()} bytes")
+        _conectar()
+    except Exception as e:
+        print(f"[MQTT] Conexão inicial falhou: {e}. loop_mqtt() tentará novamente.")
+
+
 async def loop_mqtt():
     """Tarefa dedicada: verifica mensagens MQTT em intervalo curto (quase
     instantâneo) e reconecta com backoff exponencial em caso de falha, sem
@@ -86,6 +127,7 @@ async def loop_mqtt():
     if device_config is None:
         print("[MQTT] device_config não encontrado — recursos de nuvem desativados.")
         return
+    from app import sensors
     atraso_reconexao = 2
     intervalo_ping = 15  # segundos — bem menor que o keepalive de 30s
     while True:

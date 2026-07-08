@@ -8,9 +8,6 @@ NÃO compartilhe device_config.py em repositórios públicos.
 DEVICE_ID = "dev_xxxxxxxx"
 DEVICE_SECRET = "cole_aqui_o_device_secret_mostrado_uma_unica_vez"
 
-# Broker MQTT (HiveMQ Cloud, TLS)
-MQTT_HOST = "xxxxxxxx.s1.eu.hivemq.cloud"
+# Broker MQTT (TLS) — comando e telemetria usam a mesma conexão
+MQTT_HOST = "xxxxxxxx.emqxsl.com"
 MQTT_PORT = 8883
-
-# Backend HTTPS (telemetria)
-BACKEND_URL = "https://seu-backend.onrender.com"
