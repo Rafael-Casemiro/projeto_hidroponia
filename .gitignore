@@ -3,3 +3,5 @@ firmware/device_config.py
 firmware/data/users.json
 __pycache__/
 *.pyc
+backend/.env
+backend/.venv/
