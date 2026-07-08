@@ -58,7 +58,19 @@ def _conectar():
     )
     cliente.set_last_will(topico_status, b"offline", retain=True)
     cliente.set_callback(_ao_receber_mensagem)
-    cliente.connect()
+    try:
+        cliente.connect()
+    except Exception:
+        # Se o handshake falhar no meio do caminho, o socket/contexto TLS
+        # parcialmente criado precisa ser fechado explicitamente — sem isso,
+        # cada tentativa falha vaza memória (visto em teste real: RAM livre
+        # caindo a cada nova tentativa), até a próxima tentativa não ter
+        # memória contígua suficiente para o handshake RSA.
+        try:
+            cliente.disconnect()
+        except Exception:
+            pass
+        raise
     cliente.publish(topico_status, b"online", retain=True)
     cliente.subscribe(f"devices/{device_config.DEVICE_ID}/comando".encode())
     print("[MQTT] Conectado e inscrito no tópico de comando.")
