@@ -94,10 +94,12 @@ def publicar_telemetria(dados):
     sensores carregam). Best-effort: sem conexão, não publica e tenta de
     novo no próximo ciclo."""
     if _cliente is None:
+        print("[MQTT] Telemetria não publicada: sem conexão no momento.")
         return
     topico = f"devices/{device_config.DEVICE_ID}/telemetria".encode()
     try:
         _cliente.publish(topico, ujson.dumps(dados).encode())
+        print(f"[MQTT] Telemetria publicada em {topico}.")
     except Exception as e:
         print(f"[MQTT] Falha ao publicar telemetria: {e}")
 

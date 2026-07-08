@@ -62,6 +62,7 @@ def _processar_mensagem_telemetria(device_id: str, payload: bytes) -> None:
         db.add(Leitura(device_id=device_id, **dados.model_dump()))
         device.ultimo_visto_em = datetime.now(timezone.utc)
         db.commit()
+        print(f"[MQTT] Telemetria de {device_id} gravada em leituras.")
     finally:
         db.close()
 
@@ -75,6 +76,7 @@ def _ao_receber_mensagem(client, userdata, message) -> None:
 
 def _ao_conectar(client, userdata, flags, reason_code, properties=None) -> None:
     client.subscribe("devices/+/telemetria", qos=1)
+    print("[MQTT] Assinante de telemetria conectado e inscrito em devices/+/telemetria.")
 
 
 def iniciar_assinante_telemetria() -> None:
