@@ -91,11 +91,15 @@ def test_comando_de_visualizador_retorna_403(client, db_session):
 def test_setpoints_publica_payload_correto(client, db_session):
     import json
     from app.main import app
-    from app.deps import get_publicador_comando
+    from app.deps import get_publicador_comando, get_publicador_configuracao_setpoints
 
     chamadas = []
+    chamadas_configuracao = []
     app.dependency_overrides[get_publicador_comando] = lambda: (
         lambda device_id, payload: chamadas.append((device_id, payload))
+    )
+    app.dependency_overrides[get_publicador_configuracao_setpoints] = lambda: (
+        lambda device_id, payload: chamadas_configuracao.append((device_id, payload))
     )
 
     token = _criar_usuario_e_obter_token(client, email="setpoints@example.com")
@@ -113,6 +117,9 @@ def test_setpoints_publica_payload_correto(client, db_session):
     assert chamadas == [(device_id, {
         "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
     })]
+    assert chamadas_configuracao == [(device_id, {
+        "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+    })]
 
     from app.models import LogComando
     log = (
@@ -124,6 +131,35 @@ def test_setpoints_publica_payload_correto(client, db_session):
     assert json.loads(log.acao) == {
         "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
     }
+
+
+def test_modo_operacao_publica_configuracao_retida(client):
+    from app.main import app
+    from app.deps import get_publicador_comando, get_publicador_configuracao_modo
+
+    chamadas = []
+    chamadas_configuracao = []
+    app.dependency_overrides[get_publicador_comando] = lambda: (
+        lambda device_id, payload: chamadas.append((device_id, payload))
+    )
+    app.dependency_overrides[get_publicador_configuracao_modo] = lambda: (
+        lambda device_id, payload: chamadas_configuracao.append((device_id, payload))
+    )
+
+    token = _criar_usuario_e_obter_token(client, email="modo-retido@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Modo Retido"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/modo_operacao",
+        json={"modo": "AUTOMATICO"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 200
+    assert chamadas == [(device_id, {"tipo": "modo_operacao", "modo": "AUTOMATICO"})]
+    assert chamadas_configuracao == [(device_id, {"modo": "AUTOMATICO"})]
 
 
 def test_modo_operacao_invalido_retorna_400(client):

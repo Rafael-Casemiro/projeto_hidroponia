@@ -51,8 +51,20 @@ def autenticar_dispositivo(
     return device
 
 
-from app.mqtt_client import publicar_comando as _publicar_comando_real
+from app.mqtt_client import (
+    publicar_comando as _publicar_comando_real,
+    publicar_configuracao_modo as _publicar_configuracao_modo_real,
+    publicar_configuracao_setpoints as _publicar_configuracao_setpoints_real,
+)
 
 
 def get_publicador_comando() -> Callable[[str, dict], None]:
     return _publicar_comando_real
+
+
+def get_publicador_configuracao_setpoints() -> Callable[[str, dict], None]:
+    return _publicar_configuracao_setpoints_real
+
+
+def get_publicador_configuracao_modo() -> Callable[[str, dict], None]:
+    return _publicar_configuracao_modo_real

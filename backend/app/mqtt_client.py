@@ -11,16 +11,12 @@ settings = get_settings()
 _assinante_telemetria: mqtt.Client | None = None
 
 
-def publicar_comando(device_id: str, payload: dict) -> None:
-    """Abre uma conexão MQTT pontual, publica o comando e desconecta.
-
-    `payload` sempre traz a chave "tipo" ("rele" | "setpoints" | "modo_operacao")
-    para o ESP32 despachar para o handler correto sem duplicar lógica de
-    controle (ver plano de firmware).
+def _publicar(device_id: str, subtopico: str, payload: dict, retain: bool = False) -> None:
+    """Abre uma conexão MQTT pontual, publica e desconecta.
 
     Usa credenciais de serviço do backend (settings.mqtt_username/password),
     distintas do device_id/device_secret do ESP32: o backend precisa publicar
-    em devices/{device_id}/comando para qualquer dispositivo, não só o seu.
+    em devices/{device_id}/{subtopico} para qualquer dispositivo, não só o seu.
     """
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
     client.username_pw_set(settings.mqtt_username, settings.mqtt_password)
@@ -28,12 +24,38 @@ def publicar_comando(device_id: str, payload: dict) -> None:
     client.connect(settings.mqtt_host, settings.mqtt_port, keepalive=10)
     client.loop_start()
     try:
-        topico = f"devices/{device_id}/comando"
-        info = client.publish(topico, json.dumps(payload), qos=1)
+        topico = f"devices/{device_id}/{subtopico}"
+        info = client.publish(topico, json.dumps(payload), qos=1, retain=retain)
         info.wait_for_publish(timeout=5)
     finally:
         client.loop_stop()
         client.disconnect()
+
+
+def publicar_comando(device_id: str, payload: dict) -> None:
+    """Publica em devices/{device_id}/comando (não retido — ação momentânea,
+    ex: acionar um relé; não deve ser reenviada quando o ESP32 reconectar).
+
+    `payload` sempre traz a chave "tipo" ("rele") para o ESP32 despachar
+    para o handler correto sem duplicar lógica de controle (ver plano de
+    firmware)."""
+    _publicar(device_id, "comando", payload, retain=False)
+
+
+def publicar_configuracao_setpoints(device_id: str, payload: dict) -> None:
+    """Publica retido em devices/{device_id}/config/setpoints.
+
+    Retido (não "comando" momentâneo): permite que o ESP32 sincronize os
+    setpoints atuais assim que conecta/reconecta, mesmo que tenha perdido a
+    publicação original enquanto estava offline — o broker reentrega a
+    última mensagem retida a qualquer novo assinante do tópico."""
+    _publicar(device_id, "config/setpoints", payload, retain=True)
+
+
+def publicar_configuracao_modo(device_id: str, payload: dict) -> None:
+    """Publica retido em devices/{device_id}/config/modo_operacao (ver
+    publicar_configuracao_setpoints — mesmo raciocínio)."""
+    _publicar(device_id, "config/modo_operacao", payload, retain=True)
 
 
 def _processar_mensagem_telemetria(device_id: str, payload: bytes) -> None:
