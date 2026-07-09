@@ -17,39 +17,6 @@ _ultimo_dado_recebido = 0
 _TIMEOUT_S = 10
 _LIMITE_INATIVIDADE_S = 60
 
-_reserva = None
-_TAMANHO_RESERVA = 120 * 1024
-
-
-def _liberar_reserva():
-    """Libera o bloco de RAM reservado (ver _realocar_reserva) bem antes do
-    handshake TLS/RSA de uma reconexão. Na primeira conexão (chamada via
-    conectar_inicial, antes de qualquer reserva existir) é um no-op."""
-    global _reserva
-    if _reserva is not None:
-        _reserva = None
-        gc.collect()
-
-
-def _realocar_reserva():
-    """Reserva de novo um bloco contíguo de RAM (nunca fragmentado, porque
-    fica alocado sem uso) para a PRÓXIMA reconexão.
-
-    Motivo: depois do boot inicial, sensors/drivers já carregados
-    fragmentam o heap de um jeito que o MicroPython nunca desfaz sozinho
-    (não há compactador de memória nessa VM) — confirmado em teste real,
-    reconexões falhavam com MBEDTLS_ERR_RSA_PUBLIC_FAILED mesmo com ~96KB
-    "livres" (soma de vários pedaços pequenos, nenhum grande o bastante).
-    Este bloco, alocado de uma vez e nunca dividido, garante pelo menos
-    _TAMANHO_RESERVA bytes contíguos quando liberado — do tamanho que se
-    provou suficiente para o handshake RSA logo no boot."""
-    global _reserva
-    try:
-        _reserva = bytearray(_TAMANHO_RESERVA)
-    except MemoryError:
-        _reserva = None
-        print("[MQTT] Não foi possível reservar RAM para a próxima reconexão.")
-
 # ==========================================
 # CODIFICAÇÃO/DECODIFICAÇÃO DE PACOTES MQTT 3.1.1
 # (funções puras — sem I/O — testadas isoladamente antes de ir para o
@@ -296,9 +263,6 @@ def _conectar():
     prazo manualmente (ver suas docstrings)."""
     global _sock, _ultimo_ping
 
-    _liberar_reserva()
-    print(f"[MQTT] RAM livre após liberar reserva: {gc.mem_free()} bytes")
-
     topico_status = f"devices/{device_config.DEVICE_ID}/status"
     topico_comando = f"devices/{device_config.DEVICE_ID}/comando"
     topico_config_setpoints = f"devices/{device_config.DEVICE_ID}/config/setpoints"
@@ -348,8 +312,6 @@ def _conectar():
 
     print("[MQTT] Conectado e inscrito no tópico de comando.")
     _ultimo_ping = time.time()
-    gc.collect()
-    _realocar_reserva()
 
 
 def _verificar_mensagens():
