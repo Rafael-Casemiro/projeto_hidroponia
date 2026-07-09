@@ -16,7 +16,7 @@ from app.deps import (
     get_publicador_configuracao_setpoints,
 )
 from app.models import Device, DeviceMember, Leitura, LogComando, User
-from app.schemas import CriarDeviceRequest, ComandoRequest, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest, ModoOperacaoRequest, SetpointsRequest
+from app.schemas import CriarDeviceRequest, ComandoRequest, ConfiguracaoResponse, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest, ModoOperacaoRequest, SetpointsRequest
 from app.security import gerar_device_id, gerar_device_secret, hash_device_secret
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -116,6 +116,55 @@ def listar_leituras(
         .limit(limite)
         .all()
     )
+
+
+_PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15}
+_PADRAO_MODO_OPERACAO = "MANUAL"
+
+
+@router.get("/{device_id}/configuracao", response_model=ConfiguracaoResponse)
+def obter_configuracao(
+    device_id: str,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Retorna os setpoints/modo_operacao atuais do dispositivo.
+
+    Não há uma tabela dedicada a "configuração atual" — reaproveita
+    log_comandos (já grava cada mudança como auditoria) buscando a entrada
+    mais recente de cada tipo. Sem entradas ainda, cai nos mesmos valores
+    padrão que o firmware usa (ver firmware/app/storage.py).
+    """
+    get_device_membership(device_id, usuario, db)
+
+    setpoints = dict(_PADRAO_SETPOINTS)
+    ultimo_setpoints = (
+        db.query(LogComando)
+        .filter(LogComando.device_id == device_id, LogComando.rele == "setpoints")
+        .order_by(LogComando.timestamp.desc())
+        .first()
+    )
+    if ultimo_setpoints is not None:
+        try:
+            payload = json.loads(ultimo_setpoints.acao)
+            setpoints["ph_min"] = payload["ph_min"]
+            setpoints["ph_max"] = payload["ph_max"]
+            setpoints["ce_alvo"] = payload["ce_alvo"]
+            setpoints["intervalo_bomba"] = payload["intervalo_bomba"]
+        except (ValueError, KeyError):
+            pass
+
+    modo_operacao = _PADRAO_MODO_OPERACAO
+    ultimo_modo = (
+        db.query(LogComando)
+        .filter(LogComando.device_id == device_id, LogComando.rele == "modo_operacao")
+        .order_by(LogComando.timestamp.desc())
+        .first()
+    )
+    if ultimo_modo is not None:
+        modo_operacao = ultimo_modo.acao
+
+    return ConfiguracaoResponse(**setpoints, modo_operacao=modo_operacao)
 
 
 @router.post("/{device_id}/setpoints")

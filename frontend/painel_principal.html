@@ -1329,6 +1329,25 @@ body {
         atualizarUltimaLeitura();
 
         // ==========================================
+        // CARREGAR FAIXA IDEAL DE PH (SETPOINTS ATUAIS)
+        // ==========================================
+        async function carregarFaixaIdeal() {
+            try {
+                const deviceId = obterDeviceId();
+                if (!deviceId) return;
+                const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
+                if (!resposta.ok) return;
+                const dados = await resposta.json();
+                const badge = document.getElementById('ph-ideal-badge');
+                if (badge) badge.textContent = `IDEAL: ${dados.ph_min} - ${dados.ph_max}`;
+            } catch (e) {
+                console.warn('Falha ao obter faixa ideal de pH:', e);
+            }
+        }
+
+        carregarFaixaIdeal();
+
+        // ==========================================
         // GERENCIAMENTO DE LOGOUT
         // ==========================================
         const logoutBtn = document.getElementById('logout-btn');

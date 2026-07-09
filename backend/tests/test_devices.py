@@ -204,3 +204,56 @@ def test_modo_operacao_de_visualizador_retorna_403(client, db_session):
         headers={"Authorization": f"Bearer {token_visualizador}"},
     )
     assert resposta.status_code == 403
+
+
+def test_obter_configuracao_retorna_padrao_sem_historico(client):
+    token = _criar_usuario_e_obter_token(client, email="config-padrao@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Config"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.get(
+        f"/api/devices/{device_id}/configuracao",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 200
+    assert resposta.json() == {
+        "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+        "modo_operacao": "MANUAL",
+    }
+
+
+def test_obter_configuracao_reflete_ultima_atualizacao(client):
+    from app.main import app
+    from app.deps import get_publicador_comando, get_publicador_configuracao_modo, get_publicador_configuracao_setpoints
+    app.dependency_overrides[get_publicador_comando] = lambda: (lambda *args: None)
+    app.dependency_overrides[get_publicador_configuracao_setpoints] = lambda: (lambda *args: None)
+    app.dependency_overrides[get_publicador_configuracao_modo] = lambda: (lambda *args: None)
+
+    token = _criar_usuario_e_obter_token(client, email="config-atualizada@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Config 2"}, headers={"Authorization": f"Bearer {token}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    client.post(
+        f"/api/devices/{device_id}/setpoints",
+        json={"ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    client.post(
+        f"/api/devices/{device_id}/modo_operacao",
+        json={"modo": "AUTOMATICO"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    resposta = client.get(
+        f"/api/devices/{device_id}/configuracao",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 200
+    assert resposta.json() == {
+        "ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20,
+        "modo_operacao": "AUTOMATICO",
+    }

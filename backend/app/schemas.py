@@ -77,3 +77,11 @@ class SetpointsRequest(BaseModel):
 
 class ModoOperacaoRequest(BaseModel):
     modo: str  # "AUTOMATICO" | "MANUAL"
+
+
+class ConfiguracaoResponse(BaseModel):
+    ph_min: float
+    ph_max: float
+    ce_alvo: float
+    intervalo_bomba: int
+    modo_operacao: str

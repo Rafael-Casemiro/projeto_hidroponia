@@ -1434,6 +1434,22 @@ body {
             }
         }
 
+        async function carregarConfiguracaoAtual() {
+            const deviceId = obterDeviceId();
+            try {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
+                if (!resposta.ok) return;
+                const dados = await resposta.json();
+                document.getElementById('ph_min').value = dados.ph_min;
+                document.getElementById('ph_max').value = dados.ph_max;
+                document.getElementById('ce_alvo').value = dados.ce_alvo;
+                document.getElementById('intervalo_bomba').value = dados.intervalo_bomba;
+                aplicarEstadoModo(dados.modo_operacao);
+            } catch (e) {
+                console.error('Erro ao carregar configuração atual:', e);
+            }
+        }
+
         document.addEventListener('DOMContentLoaded', () => {
             const token = obterToken();
             const deviceId = obterDeviceId();
@@ -1441,6 +1457,8 @@ body {
                 window.location.href = '/tela_login.html';
                 return;
             }
+
+            carregarConfiguracaoAtual();
 
             document.querySelectorAll('.switch').forEach(sw => {
                 sw.addEventListener('click', async () => {
