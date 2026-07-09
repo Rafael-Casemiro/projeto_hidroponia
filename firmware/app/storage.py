@@ -146,7 +146,7 @@ def _map_path(caminho):
     return caminho
 
 # ==========================================
-# INTERFACES DE ACESSO (Para usar no routes.py e auth.py)
+# INTERFACES DE ACESSO (usadas por sensors.py e mqtt_client.py)
 # ==========================================
 
 def obter_usuarios():

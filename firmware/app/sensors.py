@@ -3,7 +3,6 @@ import time
 import random
 import asyncio
 import network
-from app import logger
 from app import storage
 from app import telemetria
 from app.drivers.ph_sensor import obter_ph_estavel
@@ -219,7 +218,7 @@ async def atualizar_leituras_cache():
     Máquina de estados para escalonamento assíncrono de leituras.
     Controla o tempo independentemente para cada sensor garantindo estabilidade e logs corretos.
     """
-    global CACHE_SENSORES, ultimo_log, adc_tds, ds_sensor_inst, roms_inst, ultimo_acionamento_bomba, rotina_bomba_andamento
+    global CACHE_SENSORES, adc_tds, ds_sensor_inst, roms_inst, ultimo_acionamento_bomba, rotina_bomba_andamento
     import gc
     
     # Delay de boot para rede estabilizar
@@ -362,7 +361,7 @@ async def atualizar_leituras_cache():
                 ultimo_ts_tds = time.time()
                 print(f"[SENSORS] ✅ Leitura TDS concluída: CE={CACHE_SENSORES['ce']} | TDS={CACHE_SENSORES['tds']}ppm | Temp={CACHE_SENSORES['temperatura']}°C")
 
-            # Atualiza o timestamp de saúde do sensor e processa o LOGGER
+            # Atualiza o timestamp de saúde do sensor
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
             agora = time.time()
 
@@ -377,17 +376,7 @@ async def atualizar_leituras_cache():
                     })
                 ultimo_ts_telemetria = agora
 
-            if agora - ultimo_log >= INTERVALO_LOG:
-                t_struct = time.localtime(agora)
-                data_formatada = "{:02d}/{:02d}/{} - {:02d}:{:02d}".format(
-                    t_struct[2], t_struct[1], t_struct[0], t_struct[3], t_struct[4]
-                )
-                # O logger irá gravar os dados atuais (novos ou cacheados dependendo da frequência)
-                logger.registrar_leitura(data_formatada, CACHE_SENSORES["ph"], CACHE_SENSORES["ce"], CACHE_SENSORES["temperatura"], 0.0)
-                ultimo_log = agora
-                print(f"[LOGGER] Registro gravado: {data_formatada}")
-
-            # REGRA 4: Sleep não bloqueante curtíssimo apenas para não travar a CPU e permitir outras tasks (Microdot web server)
+            # REGRA 4: Sleep não bloqueante curtíssimo apenas para não travar a CPU e permitir outras tasks (ex: loop_mqtt)
             await asyncio.sleep(1)
 
         except Exception as e:
@@ -482,13 +471,3 @@ def acionar_rele(nome_rele, comando_ligar):
     print(f"[RELES] Comando recebido: {nome_rele} -> {acao}")
     
     return True, f"{nome_rele} foi {acao} com sucesso."
-
-# Variáveis globais para o log
-ultimo_log = 0
-INTERVALO_LOG = 60
-
-def obter_historico_leituras(n_leituras=10):
-    historico_real = logger.ler_ultimas_linhas(n_leituras)
-    if historico_real:
-        return historico_real
-    return []
