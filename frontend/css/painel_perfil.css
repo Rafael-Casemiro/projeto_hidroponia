@@ -1,0 +1,49 @@
+@media (max-width:768px) {
+     .top-bar {
+          display: none;
+     }
+
+     .mobile-nav {
+          display: flex;
+     }
+
+     .main-content {
+          margin-top: 10px;
+          padding: 12px;
+          padding-bottom: 80px;
+          width: 100%;
+          overflow-x: hidden;
+     }
+}
+
+.card-compact {
+    min-height: auto !important;
+}
+
+/* --- Perfil / Membros --- */
+.member-row {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     padding: 10px 0;
+     border-bottom: 1px solid #f1f5f9;
+     gap: 12px;
+}
+
+.member-row:last-of-type {
+     border-bottom: none;
+}
+
+.remover-membro {
+     background: none;
+     border: none;
+     cursor: pointer;
+     display: flex;
+     align-items: center;
+     padding: 4px;
+     border-radius: 4px;
+}
+
+.remover-membro:hover {
+     background: #fef2f2;
+}

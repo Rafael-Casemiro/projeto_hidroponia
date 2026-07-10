@@ -1,0 +1,20 @@
+@media (max-width:768px) {
+     .top-bar {
+          display: none;
+     }
+
+     .mobile-nav {
+          display: flex;
+     }
+
+     .main-content {
+          margin-top: 10px;
+          padding: 16px;
+          padding-bottom: 80px;
+     }
+
+     .data-table th, .data-table td {
+          padding: 8px;
+          font-size: 0.75rem;
+     }
+}

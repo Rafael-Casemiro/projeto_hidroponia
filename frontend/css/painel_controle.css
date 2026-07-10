@@ -1,0 +1,72 @@
+/* --- Ajustes de Grid para Controle --- */
+.control-layout-grid {
+    display: grid;
+    grid-template-columns: 1fr 1.5fr;
+    gap: 24px;
+}
+
+.control-column {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+.device-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-top: 0;
+}
+
+.card-compact {
+    min-height: auto !important;
+}
+
+.ph-inputs-container {
+    display: flex;
+    gap: 12px;
+}
+
+.ph-inputs-container .input-with-suffix {
+    flex: 1;
+    min-width: 0; /* Permite que o flex-item encolha além do conteúdo */
+}
+
+@media (max-width:768px) {
+     .top-bar {
+          display: none;
+     }
+
+     .mobile-nav {
+          display: flex;
+     }
+
+     .main-content {
+          margin-top: 10px;
+          padding: 12px; /* Reduzi um pouco o padding lateral */
+          padding-bottom: 80px;
+          width: 100%;
+          overflow-x: hidden;
+     }
+
+     .ph-inputs-container {
+          flex-direction: column;
+          gap: 8px;
+     }
+
+     .control-layout-grid {
+          grid-template-columns: 1fr;
+          width: 100%;
+     }
+
+     .device-grid {
+          grid-template-columns: 1fr;
+     }
+
+     .btn-submit {
+          width: 100%;
+          white-space: normal; /* Permite que o texto do botão quebre linha se necessário */
+          height: auto;
+          padding: 14px 8px;
+     }
+}
