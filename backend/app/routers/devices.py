@@ -15,8 +15,21 @@ from app.deps import (
     get_publicador_configuracao_modo,
     get_publicador_configuracao_setpoints,
 )
-from app.models import Device, DeviceMember, Leitura, LogComando, User
-from app.schemas import CriarDeviceRequest, ComandoRequest, ConfiguracaoResponse, DeviceCriadoResponse, DeviceResponse, LeituraResponse, TelemetriaRequest, ModoOperacaoRequest, SetpointsRequest
+from app.models import Device, DeviceInvite, DeviceMember, Leitura, LogComando, User
+from app.schemas import (
+    CriarDeviceRequest,
+    ComandoRequest,
+    ConfiguracaoResponse,
+    ConvidarMembroRequest,
+    ConvidarMembroResponse,
+    DeviceCriadoResponse,
+    DeviceResponse,
+    LeituraResponse,
+    MembroResponse,
+    TelemetriaRequest,
+    ModoOperacaoRequest,
+    SetpointsRequest,
+)
 from app.security import gerar_device_id, gerar_device_secret, hash_device_secret
 
 router = APIRouter(prefix="/api/devices", tags=["devices"])
@@ -53,6 +66,23 @@ def listar_devices(usuario: User = Depends(get_current_user), db: Session = Depe
             apelido=device.apelido,
             nivel=membro.nivel,
             ultimo_visto_em=device.ultimo_visto_em,
+        ))
+    return resultado
+
+
+@router.get("/{device_id}/membros", response_model=list[MembroResponse])
+def listar_membros(
+    device_id: str,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_device_membership(device_id, usuario, db)
+    membros = db.query(DeviceMember).filter(DeviceMember.device_id == device_id).all()
+    resultado = []
+    for membro in membros:
+        pessoa = db.get(User, membro.user_id)
+        resultado.append(MembroResponse(
+            user_id=pessoa.id, nome=pessoa.nome, email=pessoa.email, nivel=membro.nivel,
         ))
     return resultado
 

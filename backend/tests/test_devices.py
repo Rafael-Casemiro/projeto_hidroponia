@@ -257,3 +257,44 @@ def test_obter_configuracao_reflete_ultima_atualizacao(client):
         "ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20,
         "modo_operacao": "AUTOMATICO",
     }
+
+
+def test_listar_membros_visivel_para_admin_e_visualizador(client, db_session):
+    from app.models import DeviceMember, User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros5@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 5"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador-lista@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador-lista@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta_admin = client.get(
+        f"/api/devices/{device_id}/membros", headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    assert resposta_admin.status_code == 200
+    assert len(resposta_admin.json()) == 2
+
+    resposta_visualizador = client.get(
+        f"/api/devices/{device_id}/membros", headers={"Authorization": f"Bearer {token_visualizador}"}
+    )
+    assert resposta_visualizador.status_code == 200
+    assert len(resposta_visualizador.json()) == 2
+
+
+def test_listar_membros_sem_acesso_retorna_403(client):
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros5b@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 5b"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_estranho = _criar_usuario_e_obter_token(client, email="estranho@example.com")
+    resposta = client.get(
+        f"/api/devices/{device_id}/membros", headers={"Authorization": f"Bearer {token_estranho}"}
+    )
+    assert resposta.status_code == 403
