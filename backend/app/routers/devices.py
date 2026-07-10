@@ -129,6 +129,31 @@ def convidar_membro(
     return ConvidarMembroResponse(status="convite_pendente")
 
 
+@router.delete("/{device_id}/membros/{user_id}")
+def remover_membro(
+    device_id: str,
+    user_id: int,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membro_atual = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro_atual)
+
+    alvo = (
+        db.query(DeviceMember)
+        .filter(DeviceMember.device_id == device_id, DeviceMember.user_id == user_id)
+        .first()
+    )
+    if alvo is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Membro não encontrado.")
+    if alvo.nivel == "admin":
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Não é possível remover um administrador do dispositivo.")
+
+    db.delete(alvo)
+    db.commit()
+    return {"sucesso": True}
+
+
 @router.post("/{device_id}/comando")
 def enviar_comando(
     device_id: str,

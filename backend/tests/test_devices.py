@@ -408,3 +408,83 @@ def test_convidar_membro_de_visualizador_retorna_403(client, db_session):
         headers={"Authorization": f"Bearer {token_visualizador}"},
     )
     assert resposta.status_code == 403
+
+
+def test_remover_visualizador_funciona(client, db_session):
+    from app.models import DeviceMember, User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros6@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 6"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador-remover@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador-remover@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta = client.delete(
+        f"/api/devices/{device_id}/membros/{usuario_visualizador.id}",
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 200
+
+    ainda_membro = (
+        db_session.query(DeviceMember)
+        .filter_by(device_id=device_id, user_id=usuario_visualizador.id)
+        .first()
+    )
+    assert ainda_membro is None
+
+
+def test_remover_admin_retorna_400(client, db_session):
+    from app.models import User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros7@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 7"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+    dono = db_session.query(User).filter_by(email="dono-membros7@example.com").first()
+
+    resposta = client.delete(
+        f"/api/devices/{device_id}/membros/{dono.id}",
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 400
+
+
+def test_remover_membro_de_visualizador_retorna_403(client, db_session):
+    from app.models import DeviceMember, User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros8@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 8"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador-remover2@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador-remover2@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta = client.delete(
+        f"/api/devices/{device_id}/membros/{usuario_visualizador.id}",
+        headers={"Authorization": f"Bearer {token_visualizador}"},
+    )
+    assert resposta.status_code == 403
+
+
+def test_remover_membro_inexistente_retorna_404(client):
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros9@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 9"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.delete(
+        f"/api/devices/{device_id}/membros/999999",
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 404
