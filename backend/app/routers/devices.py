@@ -87,6 +87,48 @@ def listar_membros(
     return resultado
 
 
+@router.post("/{device_id}/membros", response_model=ConvidarMembroResponse, status_code=status.HTTP_201_CREATED)
+def convidar_membro(
+    device_id: str,
+    dados: ConvidarMembroRequest,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    membro_atual = get_device_membership(device_id, usuario, db)
+    exigir_nivel_admin(membro_atual)
+
+    convidado = db.query(User).filter(User.email == dados.email).first()
+
+    if convidado is not None:
+        ja_membro = (
+            db.query(DeviceMember)
+            .filter(DeviceMember.device_id == device_id, DeviceMember.user_id == convidado.id)
+            .first()
+        )
+        if ja_membro is not None:
+            raise HTTPException(status.HTTP_409_CONFLICT, "Este e-mail já tem acesso ao dispositivo.")
+        db.add(DeviceMember(device_id=device_id, user_id=convidado.id, nivel="visualizador"))
+        db.commit()
+        return ConvidarMembroResponse(
+            status="membro_adicionado",
+            membro=MembroResponse(
+                user_id=convidado.id, nome=convidado.nome, email=convidado.email, nivel="visualizador",
+            ),
+        )
+
+    convite_existente = (
+        db.query(DeviceInvite)
+        .filter(DeviceInvite.device_id == device_id, DeviceInvite.email == dados.email)
+        .first()
+    )
+    if convite_existente is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Já existe um convite pendente para este e-mail.")
+
+    db.add(DeviceInvite(device_id=device_id, email=dados.email))
+    db.commit()
+    return ConvidarMembroResponse(status="convite_pendente")
+
+
 @router.post("/{device_id}/comando")
 def enviar_comando(
     device_id: str,

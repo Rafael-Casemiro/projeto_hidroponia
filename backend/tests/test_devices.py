@@ -298,3 +298,113 @@ def test_listar_membros_sem_acesso_retorna_403(client):
         f"/api/devices/{device_id}/membros", headers={"Authorization": f"Bearer {token_estranho}"}
     )
     assert resposta.status_code == 403
+
+
+def test_convidar_membro_com_conta_existente_cria_membership(client, db_session):
+    from app.models import DeviceMember, User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros1@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 1"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    _criar_usuario_e_obter_token(client, email="visualizador-existente@example.com")
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "visualizador-existente@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 201
+    corpo = resposta.json()
+    assert corpo["status"] == "membro_adicionado"
+    assert corpo["membro"]["email"] == "visualizador-existente@example.com"
+    assert corpo["membro"]["nivel"] == "visualizador"
+
+    convidado = db_session.query(User).filter_by(email="visualizador-existente@example.com").first()
+    membro = db_session.query(DeviceMember).filter_by(device_id=device_id, user_id=convidado.id).first()
+    assert membro is not None
+
+
+def test_convidar_membro_sem_conta_cria_convite_pendente(client, db_session):
+    from app.models import DeviceInvite
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros2@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 2"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "sem-conta@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 201
+    assert resposta.json() == {"status": "convite_pendente", "membro": None}
+    assert db_session.query(DeviceInvite).filter_by(device_id=device_id, email="sem-conta@example.com").count() == 1
+
+
+def test_convidar_membro_ja_existente_retorna_409(client):
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros3@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 3"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    _criar_usuario_e_obter_token(client, email="ja-membro@example.com")
+    client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "ja-membro@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "ja-membro@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 409
+
+
+def test_convidar_membro_convite_duplicado_retorna_409(client):
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros3b@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 3b"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "convite-repetido@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    resposta = client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "convite-repetido@example.com"},
+        headers={"Authorization": f"Bearer {token_dono}"},
+    )
+    assert resposta.status_code == 409
+
+
+def test_convidar_membro_de_visualizador_retorna_403(client, db_session):
+    from app.models import DeviceMember, User
+
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-membros4@example.com")
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Membros 4"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    token_visualizador = _criar_usuario_e_obter_token(client, email="visualizador-membros@example.com")
+    usuario_visualizador = db_session.query(User).filter(User.email == "visualizador-membros@example.com").first()
+    db_session.add(DeviceMember(device_id=device_id, user_id=usuario_visualizador.id, nivel="visualizador"))
+    db_session.commit()
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/membros",
+        json={"email": "outra-pessoa@example.com"},
+        headers={"Authorization": f"Bearer {token_visualizador}"},
+    )
+    assert resposta.status_code == 403
