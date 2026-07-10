@@ -52,3 +52,42 @@ def test_me_retorna_dados_do_usuario_logado(client):
 def test_me_sem_token_retorna_401(client):
     resposta = client.get("/api/auth/me")
     assert resposta.status_code == 401
+
+
+def test_registrar_materializa_convite_pendente_do_email(client, db_session):
+    from app.models import DeviceInvite, DeviceMember, User
+
+    client.post("/api/auth/registrar", json={
+        "email": "dono-convite@example.com", "senha": "senha12345", "nome": "Dono Convite",
+    })
+    login = client.post("/api/auth/login", json={"email": "dono-convite@example.com", "senha": "senha12345"})
+    token_dono = login.json()["access_token"]
+
+    device_resp = client.post(
+        "/api/devices", json={"apelido": "Estufa Convite"}, headers={"Authorization": f"Bearer {token_dono}"}
+    )
+    device_id = device_resp.json()["device_id"]
+
+    db_session.add(DeviceInvite(device_id=device_id, email="convidado@example.com"))
+    db_session.commit()
+
+    resposta = client.post("/api/auth/registrar", json={
+        "email": "convidado@example.com", "senha": "senha12345", "nome": "Convidado",
+    })
+    assert resposta.status_code == 201
+
+    assert db_session.query(DeviceInvite).filter_by(email="convidado@example.com").count() == 0
+    convidado = db_session.query(User).filter_by(email="convidado@example.com").first()
+    membro = db_session.query(DeviceMember).filter_by(device_id=device_id, user_id=convidado.id).first()
+    assert membro is not None
+    assert membro.nivel == "visualizador"
+
+
+def test_registrar_sem_convite_nao_cria_membership(client, db_session):
+    from app.models import DeviceMember, User
+
+    client.post("/api/auth/registrar", json={
+        "email": "sem-convite@example.com", "senha": "senha12345", "nome": "Sem Convite",
+    })
+    usuario = db_session.query(User).filter_by(email="sem-convite@example.com").first()
+    assert db_session.query(DeviceMember).filter_by(user_id=usuario.id).count() == 0

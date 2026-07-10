@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models import User
+from app.models import DeviceInvite, DeviceMember, User
 from app.schemas import LoginRequest, RegistrarUsuarioRequest, TokenResponse, UsuarioResponse
 from app.security import criar_token_acesso, hash_senha, verificar_senha
 
@@ -23,6 +23,14 @@ def registrar(dados: RegistrarUsuarioRequest, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status.HTTP_409_CONFLICT, "E-mail já cadastrado.")
     db.refresh(usuario)
+
+    convites = db.query(DeviceInvite).filter(DeviceInvite.email == usuario.email).all()
+    for convite in convites:
+        db.add(DeviceMember(device_id=convite.device_id, user_id=usuario.id, nivel="visualizador"))
+        db.delete(convite)
+    if convites:
+        db.commit()
+
     return usuario
 
 
