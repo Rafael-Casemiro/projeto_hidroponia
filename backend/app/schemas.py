@@ -85,3 +85,19 @@ class ConfiguracaoResponse(BaseModel):
     ce_alvo: float
     intervalo_bomba: int
     modo_operacao: str
+
+
+class ConvidarMembroRequest(BaseModel):
+    email: EmailStr
+
+
+class MembroResponse(BaseModel):
+    user_id: int
+    nome: str
+    email: str
+    nivel: str
+
+
+class ConvidarMembroResponse(BaseModel):
+    status: str  # "membro_adicionado" | "convite_pendente"
+    membro: MembroResponse | None = None

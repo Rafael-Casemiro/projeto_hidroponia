@@ -61,3 +61,12 @@ class LogComando(Base):
     rele: Mapped[str] = mapped_column(String(50), nullable=False)
     acao: Mapped[str] = mapped_column(String(255), nullable=False)  # "ligar" | "desligar" | JSON payload
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_agora)
+
+
+class DeviceInvite(Base):
+    __tablename__ = "device_invites"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), nullable=False)
+    email: Mapped[str] = mapped_column(String(255), nullable=False, index=True)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_agora)
