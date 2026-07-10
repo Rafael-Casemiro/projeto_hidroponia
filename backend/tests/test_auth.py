@@ -31,3 +31,24 @@ def test_login_com_senha_errada_retorna_401(client):
     })
     resposta = client.post("/api/auth/login", json={"email": "errado@example.com", "senha": "senha-errada"})
     assert resposta.status_code == 401
+
+
+def test_me_retorna_dados_do_usuario_logado(client):
+    client.post("/api/auth/registrar", json={
+        "email": "me@example.com", "senha": "senha12345", "nome": "Perfil Teste",
+    })
+    login = client.post("/api/auth/login", json={"email": "me@example.com", "senha": "senha12345"})
+    token = login.json()["access_token"]
+
+    resposta = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert resposta.status_code == 200
+    corpo = resposta.json()
+    assert corpo["email"] == "me@example.com"
+    assert corpo["nome"] == "Perfil Teste"
+    assert "senha" not in corpo
+    assert "senha_hash" not in corpo
+
+
+def test_me_sem_token_retorna_401(client):
+    resposta = client.get("/api/auth/me")
+    assert resposta.status_code == 401

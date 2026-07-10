@@ -3,6 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.deps import get_current_user
 from app.models import User
 from app.schemas import LoginRequest, RegistrarUsuarioRequest, TokenResponse, UsuarioResponse
 from app.security import criar_token_acesso, hash_senha, verificar_senha
@@ -31,3 +32,8 @@ def login(dados: LoginRequest, db: Session = Depends(get_db)):
     if usuario is None or not verificar_senha(dados.senha, usuario.senha_hash):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha inválidos.")
     return TokenResponse(access_token=criar_token_acesso(usuario.id))
+
+
+@router.get("/me", response_model=UsuarioResponse)
+def me(usuario: User = Depends(get_current_user)):
+    return usuario
