@@ -1329,7 +1329,7 @@ body {
         atualizarUltimaLeitura();
 
         // ==========================================
-        // CARREGAR FAIXA IDEAL DE PH (SETPOINTS ATUAIS)
+        // CARREGAR FAIXA IDEAL DE PH E CE ALVO (SETPOINTS ATUAIS)
         // ==========================================
         async function carregarFaixaIdeal() {
             try {
@@ -1338,10 +1338,12 @@ body {
                 const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
                 if (!resposta.ok) return;
                 const dados = await resposta.json();
-                const badge = document.getElementById('ph-ideal-badge');
-                if (badge) badge.textContent = `IDEAL: ${dados.ph_min} - ${dados.ph_max}`;
+                const badgePh = document.getElementById('ph-ideal-badge');
+                if (badgePh) badgePh.textContent = `IDEAL: ${dados.ph_min} - ${dados.ph_max}`;
+                const badgeCe = document.getElementById('ce-alvo-badge');
+                if (badgeCe) badgeCe.textContent = `MÁX: ${dados.ce_alvo}`;
             } catch (e) {
-                console.warn('Falha ao obter faixa ideal de pH:', e);
+                console.warn('Falha ao obter faixa ideal de pH/CE:', e);
             }
         }
 
