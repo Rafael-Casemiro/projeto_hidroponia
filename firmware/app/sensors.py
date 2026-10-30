@@ -266,7 +266,6 @@ async def atualizar_leituras_cache():
     ph_max_set = 6.5
 
     while True:
-        gc.collect()
         agora = time.time()
 
         try:
@@ -341,6 +340,10 @@ async def atualizar_leituras_cache():
                     else:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} dentro da faixa [{ph_min_set}–{ph_max_set}]. OK.")
 
+                # A leitura gera os objetos temporários do ciclo: coleta
+                # aqui, uma vez por leitura, em vez de a cada segundo.
+                gc.collect()
+
             # =========================================================
             # ESTADO 2: LEITURA DE TDS E TEMPERATURA (A cada 1 min)
             # =========================================================
@@ -381,6 +384,7 @@ async def atualizar_leituras_cache():
 
                 ultimo_ts_tds = time.time()
                 print(f"[SENSORS] ✅ Leitura TDS concluída: CE={CACHE_SENSORES['ce']} | TDS={CACHE_SENSORES.get('tds')}ppm | Temp={CACHE_SENSORES['temperatura']}°C")
+                gc.collect()
 
             # Atualiza o timestamp de saúde do sensor
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
