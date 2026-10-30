@@ -1,6 +1,6 @@
 import asyncio
 import gc
-import select
+import network
 import socket
 import ssl
 import time
@@ -12,15 +12,48 @@ except ImportError:
     device_config = None
 
 _sock = None
+_endereco = None  # resultado do getaddrinfo reaproveitado entre reconexões
 _ultimo_ping = 0
 _ultimo_dado_recebido = 0
-_TIMEOUT_S = 10
-_LIMITE_INATIVIDADE_S = 60
+_telemetria_pendente = None
+
+_TIMEOUT_MS = 10000          # prazo para ler/escrever UM pacote inteiro
+_KEEPALIVE_S = 30
+_INTERVALO_PING_S = 15       # bem menor que o keepalive
+_LIMITE_INATIVIDADE_S = 40   # ~2 PINGRESP perdidos + margem
+_BACKOFF_MIN_S = 5
+_BACKOFF_MAX_S = 300
+_FALHAS_MEMORIA_PARA_REBOOT = 3
+_LIMITE_SEM_NUVEM_S = 3600   # último recurso: 1h sem broker (Wi-Fi ou MQTT)
+_INTERVALO_RECONECTAR_WIFI_S = 60
+_INTERVALO_LOG_MEMORIA_S = 300
+
+# Erros que o próprio socket usa para dizer "agora não, tente de novo":
+# EAGAIN, ETIMEDOUT, EINPROGRESS e MBEDTLS_ERR_SSL_WANT_READ/WANT_WRITE.
+_ERROS_TRANSITORIOS = (11, 110, 115, -0x6900, -0x6880)
+
+# Falhas de alocação (ENOMEM e *_ALLOC_FAILED do mbedTLS) e
+# MBEDTLS_ERR_RSA_PUBLIC_FAILED, que nesta placa já foi observado como
+# sintoma de falta de RAM contígua no handshake (ver loop_mqtt).
+_ERROS_MEMORIA = (12, -0x7F00, -0x0010, -0x4280, -0x2880, -0x3F80, -0x4D80, -0x6180)
+
+_PINGREQ = b"\xc0\x00"
+_TAM_BUF_TX = 256
+_buf_tx = bytearray(_TAM_BUF_TX)  # PUBLISH montado aqui, sem concatenar bytes
+_buf_cab = bytearray(1)           # leitura de cabeçalho byte a byte
+
+if device_config is not None:
+    _prefixo = "devices/" + device_config.DEVICE_ID
+    _T_STATUS = (_prefixo + "/status").encode()
+    _T_TELEMETRIA = (_prefixo + "/telemetria").encode()
+    _T_COMANDO = (_prefixo + "/comando").encode()
+    _T_CONFIG_SETPOINTS = (_prefixo + "/config/setpoints").encode()
+    _T_CONFIG_MODO = (_prefixo + "/config/modo_operacao").encode()
+    del _prefixo
 
 # ==========================================
 # CODIFICAÇÃO/DECODIFICAÇÃO DE PACOTES MQTT 3.1.1
-# (funções puras — sem I/O — testadas isoladamente antes de ir para o
-# hardware; ver scratchpad/teste_encoding_mqtt.py)
+# (funções puras — sem I/O — testáveis fora do hardware)
 # ==========================================
 
 
@@ -66,9 +99,40 @@ def _montar_connect(device_id, device_secret, topico_status, keepalive_s):
 
 
 def _montar_publish(topico, payload, retain=False):
-    primeiro_byte = 0x30 | (0x01 if retain else 0)
-    corpo = _codificar_string(topico) + payload
-    return bytes([primeiro_byte]) + _codificar_comprimento_restante(len(corpo)) + corpo
+    """Monta um PUBLISH QoS0 direto em _buf_tx e devolve uma memoryview do
+    trecho usado.
+
+    Roda a cada publicação durante toda a vida do dispositivo: montar o
+    pacote concatenando bytes (cabeçalho + tópico + payload) criava 4-5
+    objetos intermediários por chamada. Aqui o único buffer é pré-alocado no
+    import (quando o heap ainda está limpo) e reaproveitado. O resultado só
+    é válido até a próxima chamada — seguro porque só loop_mqtt escreve no
+    socket."""
+    n_topico = len(topico)
+    n_payload = len(payload)
+    resto = 2 + n_topico + n_payload
+    n_comprimento = 1 if resto < 128 else 2 if resto < 16384 else 3
+    total = 1 + n_comprimento + resto
+    buf = _buf_tx if total <= _TAM_BUF_TX else bytearray(total)
+
+    buf[0] = 0x30 | (0x01 if retain else 0)
+    i = 1
+    while True:
+        byte = resto & 0x7F
+        resto >>= 7
+        if resto:
+            byte |= 0x80
+        buf[i] = byte
+        i += 1
+        if not resto:
+            break
+    buf[i] = n_topico >> 8
+    buf[i + 1] = n_topico & 0xFF
+    i += 2
+    buf[i:i + n_topico] = topico
+    i += n_topico
+    buf[i:i + n_payload] = payload
+    return memoryview(buf)[:i + n_payload]
 
 
 def _montar_subscribe(topicos, packet_id=1):
@@ -81,125 +145,142 @@ def _montar_subscribe(topicos, packet_id=1):
     return bytes([0x82]) + _codificar_comprimento_restante(len(corpo)) + corpo
 
 
-def _montar_pingreq():
-    return bytes([0xC0, 0x00])
-
-
 def _decodificar_publish(corpo):
     """Extrai (tópico, payload) de um pacote PUBLISH QoS0 já sem o cabeçalho fixo."""
     comprimento_topico = int.from_bytes(corpo[0:2], "big")
-    topico = corpo[2:2 + comprimento_topico].decode()
-    payload = corpo[2 + comprimento_topico:]
+    topico = bytes(corpo[2:2 + comprimento_topico]).decode()
+    payload = bytes(corpo[2 + comprimento_topico:])
     return topico, payload
+
+
+def _erro_de_memoria(e):
+    if isinstance(e, MemoryError):
+        return True
+    if isinstance(e, OSError) and e.args and e.args[0] in _ERROS_MEMORIA:
+        return True
+    return "ALLOC" in str(e)
+
+
+def _log_memoria(etapa):
+    """RAM do heap do Python (gc) E do heap do ESP-IDF.
+
+    O mbedTLS aloca o contexto TLS e os números grandes do RSA no heap do
+    ESP-IDF, não no heap do gc — gc.mem_free() sozinho não mostra se o
+    handshake tem memória. esp32.idf_heap_info() devolve, por região,
+    (total, livre, maior bloco livre, mínimo livre já registrado): o "maior
+    bloco" é o que decide se o handshake cabe."""
+    idf = ""
+    try:
+        import esp32
+        livre = 0
+        maior = 0
+        for regiao in esp32.idf_heap_info(esp32.HEAP_DATA):
+            livre += regiao[1]
+            if regiao[2] > maior:
+                maior = regiao[2]
+        idf = " | idf livre=%d maior_bloco=%d" % (livre, maior)
+    except Exception:
+        pass
+    print("[MEM] %s: gc livre=%d usado=%d%s" % (etapa, gc.mem_free(), gc.mem_alloc(), idf))
 
 
 # ==========================================
 # I/O (depende de socket real — não testável fora do MicroPython)
 # ==========================================
+#
+# settimeout() não é respeitado por escritas nesta build (confirmado em
+# teste real: write() travou por mais de 40s numa conexão morta, mesmo com o
+# timeout aplicado no socket bruto antes do wrap SSL). Por isso o socket
+# fica não-bloqueante (setblocking(False), ver _conectar) e o prazo é
+# controlado aqui. As esperas entre tentativas são `await` — nunca
+# time.sleep — para que a automação (doses de pH, bomba, WDT) continue
+# rodando enquanto o broker não responde.
 
 
-def _escrever(dados):
-    """Escreve todos os bytes, com prazo real de _TIMEOUT_S segundos.
-
-    settimeout() não é respeitado nesta build (confirmado em teste real,
-    mesmo aplicado no socket bruto antes do wrap SSL — write() travou por
-    mais de 40s numa conexão morta de qualquer jeito). Por isso o socket
-    fica em modo não-bloqueante de verdade (setblocking(False), ver
-    _conectar) e o prazo é controlado aqui manualmente: cada tentativa que
-    falhar (conexão realmente morta ou apenas buffer cheio no momento —
-    não dá pra distinguir com certeza nesta API) espera um pouco e tenta de
-    novo, até estourar o prazo — nunca trava para sempre.
-
-    Usa memoryview sobre `dados` em vez de fatiar bytes (dados[enviados:]):
-    fatiar bytes copia os bytes restantes a cada retry, alocando e
-    descartando um objeto novo toda vez — em uma placa sem compactador de
-    heap (ver _conectar), isso é uma fonte constante de fragmentação, já
-    que essa função roda a cada operação de socket durante toda a vida do
-    dispositivo, não só no boot. memoryview[n:] é uma view O(1), sem cópia."""
-    limite = time.time() + _TIMEOUT_S
+async def _escrever(dados):
+    limite = time.ticks_add(time.ticks_ms(), _TIMEOUT_MS)
     vista = memoryview(dados)
+    total = len(vista)
     enviados = 0
-    ultimo_erro = None
-    while enviados < len(vista):
-        if time.time() > limite:
-            raise ultimo_erro or OSError("Timeout ao escrever no socket MQTT")
+    while enviados < total:
+        if time.ticks_diff(limite, time.ticks_ms()) < 0:
+            raise OSError("Timeout ao escrever no socket MQTT")
         try:
             n = _sock.write(vista[enviados:])
         except OSError as e:
-            ultimo_erro = e
+            if not e.args or e.args[0] not in _ERROS_TRANSITORIOS:
+                raise
             n = None
         if n:
             enviados += n
         else:
-            time.sleep_ms(200)
+            await asyncio.sleep_ms(50)
 
 
-def _ler_exato(n):
-    """Lê exatamente n bytes do socket, com prazo real de _TIMEOUT_S segundos
-    (mesmo raciocínio de _escrever — ver docstring lá).
+def _ler_disponivel(vista):
+    """Uma leitura não-bloqueante: None se ainda não há dado, n > 0 bytes
+    lidos. readinto() devolvendo 0 é fim de stream (broker/rede fechou a
+    conexão) — antes isso era tratado como "sem dado" e o laço esperava o
+    timeout inteiro antes de perceber a desconexão."""
+    try:
+        n = _sock.readinto(vista)
+    except OSError as e:
+        if not e.args or e.args[0] not in _ERROS_TRANSITORIOS:
+            raise
+        return None
+    if n == 0:
+        raise OSError("Conexão MQTT encerrada pelo broker")
+    return n
 
-    Lê direto num bytearray pré-alocado via readinto() em vez de acumular
-    com `dados += pedaco`: concatenar bytes repetidamente copia tudo que já
-    foi lido a cada pedaço novo (custo O(n²) no pior caso) e deixa para trás
-    os objetos bytes intermediários descartados — mesma fonte de
-    fragmentação do _escrever, só que no sentido de leitura. readinto()
-    escreve direto no buffer final, sem alocação extra por pedaço lido."""
-    limite = time.time() + _TIMEOUT_S
-    buffer = bytearray(n)
+
+async def _ler_em(buffer, limite):
+    """Preenche `buffer` inteiro direto via readinto() (sem concatenar
+    pedaços), até o prazo absoluto `limite` (ticks_ms) do pacote."""
     vista = memoryview(buffer)
+    total = len(vista)
     lidos = 0
-    ultimo_erro = None
-    while lidos < n:
-        if time.time() > limite:
-            raise ultimo_erro or OSError("Timeout ao ler do socket MQTT")
-        try:
-            n_lido = _sock.readinto(vista[lidos:])
-        except OSError as e:
-            ultimo_erro = e
-            n_lido = None
-        if n_lido:
-            lidos += n_lido
+    while lidos < total:
+        if time.ticks_diff(limite, time.ticks_ms()) < 0:
+            raise OSError("Timeout ao ler do socket MQTT")
+        n = _ler_disponivel(vista[lidos:])
+        if n:
+            lidos += n
         else:
-            time.sleep_ms(200)
-    return buffer
+            await asyncio.sleep_ms(50)
 
 
-def _ler_comprimento_restante():
+async def _ler_resto_pacote(primeiro_byte, limite):
+    """Com o primeiro byte do cabeçalho fixo já lido, lê o comprimento
+    restante e o corpo. Um único prazo vale para o pacote inteiro (antes
+    cada pedaço tinha 10s próprios, somando 30s+ por pacote)."""
+    global _ultimo_dado_recebido
     multiplicador = 1
-    valor = 0
+    comprimento = 0
     while True:
-        byte = _ler_exato(1)[0]
-        valor += (byte & 0x7F) * multiplicador
-        if (byte & 0x80) == 0:
+        await _ler_em(_buf_cab, limite)
+        comprimento += (_buf_cab[0] & 0x7F) * multiplicador
+        if not _buf_cab[0] & 0x80:
             break
         multiplicador *= 128
-    return valor
-
-
-def _ler_pacote():
-    """Lê um pacote completo (cabeçalho fixo + corpo) e devolve (tipo, corpo).
-
-    Atualiza _ultimo_dado_recebido — é o único ponto por onde qualquer dado
-    do broker passa (CONNACK, SUBACK, PUBLISH, PINGRESP), então serve de
-    sinal de vida da conexão para _conexao_parece_viva()."""
-    global _ultimo_dado_recebido
-    tipo = _ler_exato(1)[0] >> 4
-    comprimento = _ler_comprimento_restante()
-    corpo = _ler_exato(comprimento) if comprimento else b""
+    corpo = b""
+    if comprimento:
+        corpo = bytearray(comprimento)
+        await _ler_em(corpo, limite)
     _ultimo_dado_recebido = time.time()
-    return tipo, corpo
+    return primeiro_byte >> 4, corpo
+
+
+async def _ler_pacote():
+    """Lê um pacote completo, esperando por ele (usado no handshake)."""
+    limite = time.ticks_add(time.ticks_ms(), _TIMEOUT_MS)
+    await _ler_em(_buf_cab, limite)
+    return await _ler_resto_pacote(_buf_cab[0], limite)
 
 
 def _conexao_parece_viva():
-    """Detecta uma conexão morta ANTES de arriscar um write() nela.
-
-    Necessário porque settimeout() não é respeitado por escritas nesta
-    build, mesmo aplicado no socket bruto antes do wrap SSL (confirmado em
-    teste real: travou por mais de 40s mesmo assim). Em vez de tentar
-    limitar a escrita, evitamos fazê-la numa conexão que já não dá sinal de
-    vida há tempo demais: enviamos PING a cada 15s, então mais de
-    _LIMITE_INATIVIDADE_S sem receber nada (nem PINGRESP) indica broker/rede
-    fora do ar."""
+    """Detecta uma conexão morta ANTES de arriscar um write() nela: PING é
+    enviado a cada _INTERVALO_PING_S, então mais de _LIMITE_INATIVIDADE_S
+    sem receber nada do broker (nem PINGRESP) indica broker/rede fora do ar."""
     if _sock is None:
         return False
     return (time.time() - _ultimo_dado_recebido) <= _LIMITE_INATIVIDADE_S
@@ -266,32 +347,30 @@ def _fechar_socket():
         _sock = None
 
 
-def _conectar():
+async def _conectar():
     """Cliente MQTT mínimo escrito à mão (CONNECT/PUBLISH/SUBSCRIBE/PING),
     substituindo o umqtt.simple congelado no firmware.
 
     Motivo: o umqtt.simple não honra timeout em operações de rede já
     estabelecidas nesta build (confirmado em teste real — publish()/
-    check_msg() travavam por mais de 40s numa conexão morta, sem lançar
-    exceção, até o watchdog abortar). settimeout() também não resolve
-    (testado tanto depois quanto antes do wrap SSL — write() travou do
-    mesmo jeito). A defesa real: o socket vira não-bloqueante de verdade
-    logo após o handshake TLS, e _escrever()/_ler_exato() controlam o
-    prazo manualmente (ver suas docstrings)."""
-    global _sock, _ultimo_ping
+    check_msg() travavam por mais de 40s numa conexão morta). A defesa
+    real: o socket vira não-bloqueante logo após o handshake TLS, e
+    _escrever()/_ler_em() controlam o prazo manualmente.
 
-    topico_status = f"devices/{device_config.DEVICE_ID}/status"
-    topico_comando = f"devices/{device_config.DEVICE_ID}/comando"
-    topico_config_setpoints = f"devices/{device_config.DEVICE_ID}/config/setpoints"
-    topico_config_modo = f"devices/{device_config.DEVICE_ID}/config/modo_operacao"
+    DNS, connect() TCP e handshake TLS continuam bloqueantes (limitados pelo
+    settimeout do socket bruto); por isso loop_mqtt nunca chama esta função
+    durante uma dose de pH."""
+    global _sock, _endereco, _ultimo_ping, _ultimo_dado_recebido
 
-    endereco = socket.getaddrinfo(device_config.MQTT_HOST, device_config.MQTT_PORT)[0][-1]
+    if _endereco is None:
+        _endereco = socket.getaddrinfo(device_config.MQTT_HOST, device_config.MQTT_PORT)[0][-1]
     sock_bruto = socket.socket()
-    sock_bruto.settimeout(_TIMEOUT_S)
+    sock_bruto.settimeout(_TIMEOUT_MS // 1000)
     try:
-        sock_bruto.connect(endereco)
+        sock_bruto.connect(_endereco)
         sock = ssl.wrap_socket(sock_bruto, server_hostname=device_config.MQTT_HOST)
     except Exception:
+        _endereco = None  # o IP do broker pode ter mudado: resolve de novo
         try:
             sock_bruto.close()
         except Exception:
@@ -304,19 +383,19 @@ def _conectar():
     _sock = sock
 
     try:
-        _escrever(_montar_connect(
+        await _escrever(_montar_connect(
             device_config.DEVICE_ID, device_config.DEVICE_SECRET,
-            topico_status, keepalive_s=30,
+            _T_STATUS, keepalive_s=_KEEPALIVE_S,
         ))
-        tipo, corpo = _ler_pacote()
+        tipo, corpo = await _ler_pacote()
         if tipo != 2:
             raise OSError(f"Esperado CONNACK, recebido tipo {tipo}")
         if corpo[1] != 0:
             raise OSError(f"CONNECT recusado pelo broker (código {corpo[1]})")
 
-        _escrever(_montar_publish(topico_status, b"online", retain=True))
-        _escrever(_montar_subscribe([topico_comando, topico_config_setpoints, topico_config_modo]))
-        tipo, corpo = _ler_pacote()
+        await _escrever(_montar_publish(_T_STATUS, b"online", retain=True))
+        await _escrever(_montar_subscribe([_T_COMANDO, _T_CONFIG_SETPOINTS, _T_CONFIG_MODO]))
+        tipo, corpo = await _ler_pacote()
         if tipo != 9:
             raise OSError(f"Esperado SUBACK, recebido tipo {tipo}")
     except Exception:
@@ -329,49 +408,53 @@ def _conectar():
 
     print("[MQTT] Conectado e inscrito no tópico de comando.")
     _ultimo_ping = time.time()
+    _ultimo_dado_recebido = _ultimo_ping
 
 
-def _verificar_mensagens():
-    """Equivalente ao check_msg() do umqtt: só lê se já houver dado
-    disponível no socket (select com timeout 0 — não bloqueia)."""
-    prontos, _, _ = select.select([_sock], [], [], 0)
-    if not prontos:
-        return
-    tipo, corpo = _ler_pacote()
-    if tipo == 3:  # PUBLISH
-        topico, payload = _decodificar_publish(corpo)
-        _ao_receber_mensagem(topico, payload)
-    # outros tipos (ex: PINGRESP) não exigem ação
+async def _verificar_mensagens():
+    """Processa os pacotes que já chegaram, sem esperar por novos.
+
+    Drena até alguns pacotes por chamada em vez de um só: ao (re)conectar, o
+    SUBACK e as duas configs retidas chegam juntos e podem ficar no buffer
+    interno do TLS já decifrados — um select() no socket bruto não os
+    enxerga, e lendo um pacote por "socket pronto" eles só sairiam a cada
+    novo PINGRESP. Ler direto com readinto() não-bloqueante pega os dois
+    casos."""
+    for _ in range(5):
+        if not _ler_disponivel(_buf_cab):
+            return
+        limite = time.ticks_add(time.ticks_ms(), _TIMEOUT_MS)
+        tipo, corpo = await _ler_resto_pacote(_buf_cab[0], limite)
+        if tipo == 3:  # PUBLISH
+            topico, payload = _decodificar_publish(corpo)
+            _ao_receber_mensagem(topico, payload)
+        # outros tipos (ex: PINGRESP) não exigem ação
 
 
 def publicar_telemetria(dados):
-    """Publica a leitura atual em devices/{DEVICE_ID}/telemetria, reaproveitando
-    a conexão MQTT já aberta — evita o handshake TLS independente que uma
-    requisição HTTPS exigiria. Esta placa não tem RAM contígua suficiente
-    para duas sessões TLS simultâneas (confirmado em teste real: ENOMEM ao
-    tentar HTTPS com o MQTT conectado). Best-effort: sem conexão, não
-    publica e tenta de novo no próximo ciclo.
+    """Agenda a leitura atual para publicação em devices/{DEVICE_ID}/telemetria.
 
-    Checa _conexao_parece_viva() antes de escrever: nunca arrisca um
-    write() numa conexão já sem sinal de vida há tempo demais (ver
-    _conexao_parece_viva)."""
-    if not _conexao_parece_viva():
-        print("[MQTT] Telemetria não publicada: sem conexão no momento.")
-        _fechar_socket()
-        return
-    from app import sensors
-    sensors.alimentar_wdt()
-    topico = f"devices/{device_config.DEVICE_ID}/telemetria"
-    try:
-        _escrever(_montar_publish(topico, ujson.dumps(dados).encode()))
-        print(f"[MQTT] Telemetria publicada em {topico}.")
-    except Exception as e:
-        print(f"[MQTT] Falha ao publicar telemetria: {e}")
-        _fechar_socket()
+    Não faz I/O: só guarda a leitura mais recente, e loop_mqtt — o único
+    dono do socket — a publica quando houver conexão. Assim a máquina de
+    estados dos sensores nunca espera pela rede, dois pacotes nunca são
+    escritos intercalados no mesmo socket e, sem conexão, a memória usada
+    fica limitada a uma única leitura (a mais nova substitui a anterior, que
+    era descartada de qualquer jeito)."""
+    global _telemetria_pendente
+    _telemetria_pendente = dados
+
+
+async def _publicar_telemetria_pendente():
+    global _telemetria_pendente
+    dados = _telemetria_pendente
+    await _escrever(_montar_publish(_T_TELEMETRIA, ujson.dumps(dados).encode()))
+    if _telemetria_pendente is dados:
+        _telemetria_pendente = None
+    print("[MQTT] Telemetria publicada.")
 
 
 def conectar_inicial():
-    """Tenta uma conexão MQTT síncrona o mais cedo possível no boot — antes de
+    """Tenta uma conexão MQTT o mais cedo possível no boot — antes de
     main.py importar app.server (que importa sensors/drivers). Esse é o
     único momento em que existe um bloco contíguo de RAM grande o bastante
     para o handshake TLS/RSA (visto em teste real: a mesma conexão que
@@ -379,71 +462,115 @@ def conectar_inicial():
     Falha aqui não é fatal — loop_mqtt() assume o backoff normal depois."""
     if device_config is None:
         return
+    if not network.WLAN(network.STA_IF).isconnected():
+        print("[MQTT] Sem Wi-Fi no boot — loop_mqtt() conectará quando a rede voltar.")
+        return
     try:
         gc.collect()
-        print(f"[MQTT] RAM livre antes de conectar (boot): {gc.mem_free()} bytes")
-        _conectar()
+        _log_memoria("antes de conectar (boot)")
+        asyncio.run(_conectar())
+        _log_memoria("conectado (boot)")
     except Exception as e:
         print(f"[MQTT] Conexão inicial falhou: {e}. loop_mqtt() tentará novamente.")
 
 
-_FALHAS_RECONEXAO_PARA_REBOOT = 8
+def _reiniciar_se_seguro(sensors, motivo):
+    """Reboot deliberado como último recurso — nunca no meio de uma dose de
+    pH ou de um ciclo da motobomba (nesse caso só registra e volta; a
+    próxima falha tenta de novo)."""
+    if sensors.dose_ph_em_andamento or sensors.rotina_bomba_andamento:
+        print(f"[MQTT] Reboot adiado (atuador em ciclo temporizado): {motivo}")
+        return
+    print(f"[MQTT] Reiniciando a placa: {motivo}")
+    sensors.desligar_atuadores()
+    import machine
+    time.sleep_ms(200)  # deixa o print sair pela serial
+    machine.reset()
 
 
 async def loop_mqtt():
-    """Tarefa dedicada: verifica mensagens MQTT em intervalo curto (quase
-    instantâneo) e reconecta com backoff exponencial em caso de falha.
+    """Tarefa dedicada e única dona do socket MQTT: processa mensagens,
+    envia PING e telemetria, e reconecta com backoff exponencial.
 
-    settimeout() não é respeitado por escritas nesta build (confirmado em
-    teste real, mesmo aplicado no socket bruto antes do wrap SSL), então a
-    defesa real é _conexao_parece_viva(): detecta a ausência de qualquer
-    dado do broker (nem PINGRESP) por tempo demais e força reconexão antes
-    de arriscar um write() que poderia travar o loop (e a automação junto)
-    até o watchdog abortar.
-
-    Depois de _FALHAS_RECONEXAO_PARA_REBOOT tentativas seguidas sem
-    sucesso, força um reboot limpo (machine.reset()) em vez de continuar
-    tentando: o heap fica fragmentado depois de um tempo rodando (Microdot
-    não existe mais, mas sensores/drivers já carregados fragmentam o
-    bastante para o handshake RSA falhar — confirmado em teste real,
-    MBEDTLS_ERR_RSA_PUBLIC_FAILED em reconexões, mesmo com o write-hang já
-    corrigido), e só um boot novo devolve RAM contígua suficiente. Isso é
-    um reboot deliberado e registrado — diferente do abort do watchdog que
-    tentamos eliminar."""
+    Política de recuperação:
+    - Wi-Fi fora: não tenta DNS/TLS (cada tentativa bloquearia o loop e
+      falharia de qualquer jeito); pede reconexão do Wi-Fi a cada
+      _INTERVALO_RECONECTAR_WIFI_S.
+    - Broker inacessível/recusando: backoff de _BACKOFF_MIN_S até
+      _BACKOFF_MAX_S, indefinidamente. Reiniciar não traz o broker de volta,
+      então isso NÃO conta para reboot (antes, 8 falhas de qualquer tipo —
+      ~4 min de broker ou roteador fora — reiniciavam a placa).
+    - Falha de memória no handshake (ENOMEM, *_ALLOC_FAILED,
+      MBEDTLS_ERR_RSA_PUBLIC_FAILED — confirmado em teste real como sintoma
+      de heap fragmentado): só um boot devolve RAM contígua, então
+      _FALHAS_MEMORIA_PARA_REBOOT seguidas reiniciam a placa.
+    - Último recurso: _LIMITE_SEM_NUVEM_S sem broker por qualquer motivo
+      reinicia (cobre um driver de Wi-Fi travado).
+    Os reboots são sempre adiados enquanto houver dose/bomba em ciclo."""
     global _ultimo_ping
     if device_config is None:
         print("[MQTT] device_config não encontrado — recursos de nuvem desativados.")
         return
-    import machine
     from app import sensors
-    atraso_reconexao = 2
-    falhas_seguidas = 0
-    intervalo_ping = 15  # segundos — bem menor que o keepalive de 30s
+    wlan = network.WLAN(network.STA_IF)
+    atraso_reconexao = _BACKOFF_MIN_S
+    falhas_memoria = 0
+    sem_nuvem_desde = None if _sock is not None else time.time()
+    ultimo_pedido_wifi = time.time()
+    ultimo_log_memoria = time.time()
     while True:
         try:
+            agora = time.time()
             if _sock is None:
+                if sem_nuvem_desde is not None and agora - sem_nuvem_desde > _LIMITE_SEM_NUVEM_S:
+                    _reiniciar_se_seguro(sensors, f"sem broker há mais de {_LIMITE_SEM_NUVEM_S}s")
+                if not wlan.isconnected():
+                    if agora - ultimo_pedido_wifi >= _INTERVALO_RECONECTAR_WIFI_S:
+                        print("[MQTT] Wi-Fi desconectado — solicitando reconexão.")
+                        ultimo_pedido_wifi = agora
+                        try:
+                            wlan.connect()  # sem argumentos: reusa SSID/senha do boot
+                        except Exception as e:
+                            print(f"[MQTT] Falha ao pedir reconexão do Wi-Fi: {e}")
+                    await asyncio.sleep(2)
+                    continue
+                if sensors.dose_ph_em_andamento:
+                    # DNS/TCP/TLS ainda bloqueiam o loop por alguns segundos:
+                    # não pode acontecer com uma bomba dosadora ligada.
+                    await asyncio.sleep(1)
+                    continue
                 sensors.alimentar_wdt()
                 gc.collect()
-                print(f"[MQTT] RAM livre antes de conectar: {gc.mem_free()} bytes")
-                _conectar()
-                atraso_reconexao = 2
-                falhas_seguidas = 0
+                _log_memoria("antes de conectar")
+                await _conectar()
+                _log_memoria("conectado")
+                atraso_reconexao = _BACKOFF_MIN_S
+                falhas_memoria = 0
+                sem_nuvem_desde = None
             elif not _conexao_parece_viva():
-                print(f"[MQTT] Sem dados do broker há mais de {_LIMITE_INATIVIDADE_S}s — reconectando.")
-                raise OSError("Conexão considerada morta (sem atividade do broker)")
-            sensors.alimentar_wdt()
-            _verificar_mensagens()
-            if time.time() - _ultimo_ping >= intervalo_ping:
-                _escrever(_montar_pingreq())
+                raise OSError(f"Sem dados do broker há mais de {_LIMITE_INATIVIDADE_S}s")
+
+            await _verificar_mensagens()
+            if _telemetria_pendente is not None:
+                await _publicar_telemetria_pendente()
+            if time.time() - _ultimo_ping >= _INTERVALO_PING_S:
+                await _escrever(_PINGREQ)
                 _ultimo_ping = time.time()
+            if time.time() - ultimo_log_memoria >= _INTERVALO_LOG_MEMORIA_S:
+                ultimo_log_memoria = time.time()
+                _log_memoria("periódico")
             await asyncio.sleep_ms(300)
         except Exception as e:
-            falhas_seguidas += 1
-            print(f"[MQTT] Erro de conexão: {e}. Tentando novamente em {atraso_reconexao}s "
-                  f"(falha {falhas_seguidas}/{_FALHAS_RECONEXAO_PARA_REBOOT})...")
             _fechar_socket()
-            if falhas_seguidas >= _FALHAS_RECONEXAO_PARA_REBOOT:
-                print("[MQTT] Muitas falhas de reconexão seguidas — reiniciando a placa para liberar RAM.")
-                machine.reset()
+            if sem_nuvem_desde is None:
+                sem_nuvem_desde = time.time()
+            if _erro_de_memoria(e):
+                falhas_memoria += 1
+            else:
+                falhas_memoria = 0
+            print(f"[MQTT] Erro de conexão: {e}. Nova tentativa em {atraso_reconexao}s "
+                  f"(falhas de memória seguidas: {falhas_memoria}/{_FALHAS_MEMORIA_PARA_REBOOT}).")
+            if falhas_memoria >= _FALHAS_MEMORIA_PARA_REBOOT:
+                _reiniciar_se_seguro(sensors, "falhas de memória seguidas no handshake TLS")
             await asyncio.sleep(atraso_reconexao)
-            atraso_reconexao = min(atraso_reconexao * 2, 60)
+            atraso_reconexao = min(atraso_reconexao * 2, _BACKOFF_MAX_S)
