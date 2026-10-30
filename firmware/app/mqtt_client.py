@@ -108,15 +108,23 @@ def _escrever(dados):
     _conectar) e o prazo é controlado aqui manualmente: cada tentativa que
     falhar (conexão realmente morta ou apenas buffer cheio no momento —
     não dá pra distinguir com certeza nesta API) espera um pouco e tenta de
-    novo, até estourar o prazo — nunca trava para sempre."""
+    novo, até estourar o prazo — nunca trava para sempre.
+
+    Usa memoryview sobre `dados` em vez de fatiar bytes (dados[enviados:]):
+    fatiar bytes copia os bytes restantes a cada retry, alocando e
+    descartando um objeto novo toda vez — em uma placa sem compactador de
+    heap (ver _conectar), isso é uma fonte constante de fragmentação, já
+    que essa função roda a cada operação de socket durante toda a vida do
+    dispositivo, não só no boot. memoryview[n:] é uma view O(1), sem cópia."""
     limite = time.time() + _TIMEOUT_S
+    vista = memoryview(dados)
     enviados = 0
     ultimo_erro = None
-    while enviados < len(dados):
+    while enviados < len(vista):
         if time.time() > limite:
             raise ultimo_erro or OSError("Timeout ao escrever no socket MQTT")
         try:
-            n = _sock.write(dados[enviados:])
+            n = _sock.write(vista[enviados:])
         except OSError as e:
             ultimo_erro = e
             n = None
@@ -128,23 +136,32 @@ def _escrever(dados):
 
 def _ler_exato(n):
     """Lê exatamente n bytes do socket, com prazo real de _TIMEOUT_S segundos
-    (mesmo raciocínio de _escrever — ver docstring lá)."""
+    (mesmo raciocínio de _escrever — ver docstring lá).
+
+    Lê direto num bytearray pré-alocado via readinto() em vez de acumular
+    com `dados += pedaco`: concatenar bytes repetidamente copia tudo que já
+    foi lido a cada pedaço novo (custo O(n²) no pior caso) e deixa para trás
+    os objetos bytes intermediários descartados — mesma fonte de
+    fragmentação do _escrever, só que no sentido de leitura. readinto()
+    escreve direto no buffer final, sem alocação extra por pedaço lido."""
     limite = time.time() + _TIMEOUT_S
-    dados = b""
+    buffer = bytearray(n)
+    vista = memoryview(buffer)
+    lidos = 0
     ultimo_erro = None
-    while len(dados) < n:
+    while lidos < n:
         if time.time() > limite:
             raise ultimo_erro or OSError("Timeout ao ler do socket MQTT")
         try:
-            pedaco = _sock.read(n - len(dados))
+            n_lido = _sock.readinto(vista[lidos:])
         except OSError as e:
             ultimo_erro = e
-            pedaco = None
-        if pedaco:
-            dados += pedaco
+            n_lido = None
+        if n_lido:
+            lidos += n_lido
         else:
             time.sleep_ms(200)
-    return dados
+    return buffer
 
 
 def _ler_comprimento_restante():
