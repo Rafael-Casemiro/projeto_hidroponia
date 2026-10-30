@@ -380,7 +380,7 @@ async def atualizar_leituras_cache():
                     CACHE_SENSORES["temperatura"] = round(random.uniform(23.5, 25.0), 1)
 
                 ultimo_ts_tds = time.time()
-                print(f"[SENSORS] ✅ Leitura TDS concluída: CE={CACHE_SENSORES['ce']} | TDS={CACHE_SENSORES['tds']}ppm | Temp={CACHE_SENSORES['temperatura']}°C")
+                print(f"[SENSORS] ✅ Leitura TDS concluída: CE={CACHE_SENSORES['ce']} | TDS={CACHE_SENSORES.get('tds')}ppm | Temp={CACHE_SENSORES['temperatura']}°C")
 
             # Atualiza o timestamp de saúde do sensor
             CACHE_SENSORES["ultima_atualizacao"] = time.time()
