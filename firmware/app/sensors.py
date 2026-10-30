@@ -230,7 +230,8 @@ async def atualizar_leituras_cache():
     ultimo_ts_ph = 0
     ultimo_ts_tds = 0
     ultimo_ts_telemetria = 0
-    INTERVALO_TELEMETRIA = 30  # segundos
+    INTERVALO_TELEMETRIA = 60  # segundos — igual ao INTERVALO_TDS, o mais curto dos dois
+    # (< INTERVALO_TDS fazia o mesmo valor em cache ser publicado 2x antes da próxima leitura)
 
     # Cache de configurações (evita leitura de disco a cada segundo)
     ultimo_refresh_config = 0
