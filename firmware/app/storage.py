@@ -157,20 +157,29 @@ def obter_dados_cultivo():
 
 def atualizar_setpoints(novo_ph_min, novo_ph_max, novo_ce_alvo, novo_intervalo_bomba=None):
     dados = obter_dados_cultivo()
-    dados["setpoints"]["ph_min"] = float(novo_ph_min)
-    dados["setpoints"]["ph_max"] = float(novo_ph_max)
-    dados["setpoints"]["ce_alvo"] = float(novo_ce_alvo)
-    
+    setpoints = dados["setpoints"]
+    novos = {
+        "ph_min": float(novo_ph_min),
+        "ph_max": float(novo_ph_max),
+        "ce_alvo": float(novo_ce_alvo),
+    }
     if novo_intervalo_bomba is not None:
-        dados["setpoints"]["intervalo_bomba"] = int(novo_intervalo_bomba)
-    
+        novos["intervalo_bomba"] = int(novo_intervalo_bomba)
+
+    # As configs retidas no broker chegam de novo a cada reconexão MQTT:
+    # sem esta checagem, cada reconexão regravava o arquivo na flash.
+    if all(setpoints.get(chave) == valor for chave, valor in novos.items()):
+        return True
+    setpoints.update(novos)
     return _salvar_json_seguro(ARQUIVO_CULTIVO, dados)
 
 def alterar_modo_operacao(modo):
     if modo not in ["AUTOMATICO", "MANUAL"]:
         return False
-        
+
     dados = obter_dados_cultivo()
+    if dados.get("modo_operacao") == modo:
+        return True
     dados["modo_operacao"] = modo
     return _salvar_json_seguro(ARQUIVO_CULTIVO, dados)
 
