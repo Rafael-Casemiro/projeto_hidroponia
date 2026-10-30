@@ -25,22 +25,24 @@ async def ler_tensao_tds(adc_obj):
     """
     Realiza leitura assíncrona do ADC interno do ESP32 para o TDS.
     Lê 40 vezes, descarta os extremos e faz a média.
+
+    Ordena e soma as leituras brutas (inteiros pequenos, sem alocação no
+    heap) e converte para tensão uma vez só: como a conversão é linear e
+    crescente, descartar os extremos antes ou depois dá o mesmo resultado,
+    sem criar um float por amostra nem a cópia do fatiamento.
     """
     amostras = []
-    
+
     for _ in range(40):
-        leitura_raw = adc_obj.read()
-        tensao = (leitura_raw / 4095.0) * 3.3
-        amostras.append(tensao)
+        amostras.append(adc_obj.read())
         await asyncio.sleep_ms(5)
-        
+
     amostras.sort()
-    amostras = amostras[8:-8] # Descarta os 8 menores e 8 maiores (filtro de ruído)
-    
-    if not amostras:
-        return 0.0
-        
-    return sum(amostras) / len(amostras)
+    soma_bruta = 0
+    for i in range(8, 32):  # Descarta os 8 menores e 8 maiores (filtro de ruído)
+        soma_bruta += amostras[i]
+
+    return (soma_bruta / 24 / 4095.0) * 3.3
 
 def calcular_tds_base(tensao, temp):
     comp = 1 + 0.02 * (temp - 25)

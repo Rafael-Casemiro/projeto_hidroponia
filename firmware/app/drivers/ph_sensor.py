@@ -6,15 +6,17 @@ PH_M = -6.5333944
 PH_B = 18.841526
 
 async def ler_ph_simples(adc_ph):
-    """Faz uma leitura de 50 amostras do ADC e retorna 1 valor de pH"""
-    soma_tensao = 0
+    """Faz uma leitura de 50 amostras do ADC e retorna 1 valor de pH.
+
+    Soma as leituras brutas (inteiros pequenos, sem alocação no heap) e
+    converte para tensão uma vez só — mesma média de antes, sem criar um
+    float novo por amostra."""
+    soma_bruta = 0
     for _ in range(50):
-        leitura = adc_ph.read()
-        tensao = (leitura / 4095.0) * 3.3
-        soma_tensao += tensao
+        soma_bruta += adc_ph.read()
         await asyncio.sleep_ms(5)
-        
-    v_media = soma_tensao / 50
+
+    v_media = (soma_bruta / 50 / 4095.0) * 3.3
     ph = (PH_M * v_media) + PH_B
     
     if ph < 0:
