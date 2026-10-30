@@ -2,7 +2,6 @@ from machine import Pin, ADC
 import time
 import random
 import asyncio
-import network
 from app import storage
 from app import telemetria
 from app.drivers.ph_sensor import obter_ph_estavel
@@ -159,34 +158,6 @@ CACHE_SENSORES = {
     "temperatura": 0.0,
     "ultima_atualizacao": 0
 }
-
-def wifi_off():
-    """Desliga interface de rede para evitar ruído e disputa de hardware."""
-    try:
-        wlan = network.WLAN(network.STA_IF)
-        if wlan.active():
-            print("\n[SISTEMA] 🔌 Desligando Wi-Fi temporariamente para leitura I2C isolada...")
-            wlan.active(False)
-    except Exception as e:
-        print(f"Erro ao desligar Wi-Fi: {e}")
-
-def wifi_on():
-    """Religa a interface de rede e reconecta."""
-    try:
-        wlan = network.WLAN(network.STA_IF)
-        if not wlan.active():
-            print("[SISTEMA] 📡 Religando Wi-Fi...")
-            wlan.active(True)
-            # Aguarda reconexão automática do ESP32 por até 10 segundos
-            for _ in range(20):
-                if wlan.isconnected():
-                    print("[SISTEMA] ✅ Wi-Fi reconectado com sucesso.")
-                    break
-                time.sleep(0.5)
-            else:
-                print("[AVISO] Wi-Fi ativo, mas demorou a reconectar automaticamente.")
-    except Exception as e:
-        print(f"Erro ao religar Wi-Fi: {e}")
 
 # ==========================================
 # ROTINA DE AUTOMAÇÃO DE NÍVEL
