@@ -192,9 +192,33 @@ def wifi_on():
 # ROTINA DE AUTOMAÇÃO DE NÍVEL
 # ==========================================
 rotina_bomba_andamento = False
+# True enquanto uma bomba dosadora de pH está ligada: mqtt_client não inicia
+# uma reconexão (DNS/TLS bloqueiam o event loop por alguns segundos, o que
+# esticaria a dose de 3s) nem reinicia a placa nesse intervalo.
+dose_ph_em_andamento = False
 ultimo_acionamento_bomba = 0
 DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
 DURACAO_DOSE_PH_SEGUNDOS = 3  # 3 s de dose por ciclo de ajuste
+
+
+def desligar_atuadores():
+    """Coloca todos os relés em estado seguro (usado antes de um reboot deliberado)."""
+    for pino in (rele_motobomba, rele_valvula, rele_ph_up, rele_ph_down):
+        if pino:
+            pino.value(RELE_DESLIGADO)
+    if rele_tds:
+        rele_tds.value(1)
+
+
+async def _dosar_ph(rele):
+    global dose_ph_em_andamento
+    dose_ph_em_andamento = True
+    try:
+        rele.value(RELE_LIGADO)
+        await asyncio.sleep(DURACAO_DOSE_PH_SEGUNDOS)
+    finally:
+        rele.value(RELE_DESLIGADO)
+        dose_ph_em_andamento = False
 
 
 async def rotina_acionar_bomba():
@@ -307,16 +331,12 @@ async def atualizar_leituras_cache():
                     elif ph_lido < ph_min_set:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} abaixo de {ph_min_set} — dosando pH+...")
                         if rele_ph_up:
-                            rele_ph_up.value(RELE_LIGADO)
-                            await asyncio.sleep(DURACAO_DOSE_PH_SEGUNDOS)
-                            rele_ph_up.value(RELE_DESLIGADO)
+                            await _dosar_ph(rele_ph_up)
                         print(f"[AUTOMAÇÃO] Dose pH+ concluída ({DURACAO_DOSE_PH_SEGUNDOS}s).")
                     elif ph_lido > ph_max_set:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} acima de {ph_max_set} — dosando pH-...")
                         if rele_ph_down:
-                            rele_ph_down.value(RELE_LIGADO)
-                            await asyncio.sleep(DURACAO_DOSE_PH_SEGUNDOS)
-                            rele_ph_down.value(RELE_DESLIGADO)
+                            await _dosar_ph(rele_ph_down)
                         print(f"[AUTOMAÇÃO] Dose pH- concluída ({DURACAO_DOSE_PH_SEGUNDOS}s).")
                     else:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} dentro da faixa [{ph_min_set}–{ph_max_set}]. OK.")
