@@ -89,16 +89,92 @@ def _processar_mensagem_telemetria(device_id: str, payload: bytes) -> None:
         db.close()
 
 
+def _obter_ou_criar_estado(db, device_id: str):
+    """DeviceEstado do dispositivo, criando a linha na primeira mensagem.
+    None se o device_id não existe (mesma regra da telemetria)."""
+    from app.models import Device, DeviceEstado
+
+    if db.get(Device, device_id) is None:
+        print(f"[MQTT] Estado/status recebido de device desconhecido: {device_id}")
+        return None
+    estado = db.get(DeviceEstado, device_id)
+    if estado is None:
+        estado = DeviceEstado(device_id=device_id)
+        db.add(estado)
+    return estado
+
+
+def processar_estado(db, device_id: str, payload: bytes) -> None:
+    """Grava o modo e os relés reportados em devices/{device_id}/estado.
+
+    É o estado real da placa (inclui o que a automação ligou/desligou
+    sozinha), diferente da configuração pedida pelo painel."""
+    from app.schemas import EstadoReportado
+
+    try:
+        dados = EstadoReportado.model_validate_json(payload)
+    except Exception as e:
+        print(f"[MQTT] Estado com payload inválido de {device_id}: {e}")
+        return
+    estado = _obter_ou_criar_estado(db, device_id)
+    if estado is None:
+        return
+    estado.modo = dados.modo
+    estado.reles = json.dumps(dados.reles)
+    estado.estado_em = datetime.now(timezone.utc)
+    db.commit()
+
+
+def processar_status(db, device_id: str, payload: bytes) -> None:
+    """Grava online/offline de devices/{device_id}/status ("online" no
+    connect do ESP32, "offline" pelo Last Will quando a conexão cai)."""
+    texto = payload.decode("utf-8", "replace").strip()
+    if texto not in ("online", "offline"):
+        print(f"[MQTT] Status inválido de {device_id}: {texto!r}")
+        return
+    estado = _obter_ou_criar_estado(db, device_id)
+    if estado is None:
+        return
+    estado.online = texto == "online"
+    estado.status_em = datetime.now(timezone.utc)
+    db.commit()
+
+
+def _com_sessao(funcao, device_id: str, payload: bytes) -> None:
+    from app.database import SessionLocal
+
+    db = SessionLocal()
+    try:
+        funcao(db, device_id, payload)
+    finally:
+        db.close()
+
+
 def _ao_receber_mensagem(client, userdata, message) -> None:
     partes = message.topic.split("/")
-    if len(partes) != 3 or partes[0] != "devices" or partes[2] != "telemetria":
+    if len(partes) != 3 or partes[0] != "devices":
         return
-    _processar_mensagem_telemetria(partes[1], message.payload)
+    device_id, subtopico = partes[1], partes[2]
+    try:
+        if subtopico == "telemetria":
+            _processar_mensagem_telemetria(device_id, message.payload)
+        elif subtopico == "estado":
+            _com_sessao(processar_estado, device_id, message.payload)
+        elif subtopico == "status":
+            _com_sessao(processar_status, device_id, message.payload)
+    except Exception as e:
+        # Uma mensagem com problema (ex: banco fora do ar) não pode matar a
+        # thread do paho, senão o assinante para de receber tudo.
+        print(f"[MQTT] Erro ao processar {message.topic}: {e}")
 
 
 def _ao_conectar(client, userdata, flags, reason_code, properties=None) -> None:
-    client.subscribe("devices/+/telemetria", qos=1)
-    print("[MQTT] Assinante de telemetria conectado e inscrito em devices/+/telemetria.")
+    client.subscribe([
+        ("devices/+/telemetria", 1),
+        ("devices/+/estado", 1),
+        ("devices/+/status", 1),
+    ])
+    print("[MQTT] Assinante conectado e inscrito em devices/+/{telemetria,estado,status}.")
 
 
 def iniciar_assinante_telemetria() -> None:

@@ -1,6 +1,10 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+NomeRele = Literal["motobomba", "valvula", "bomba_ph_up", "bomba_ph_down"]
+ModoOperacao = Literal["AUTOMATICO", "MANUAL"]
 
 
 class RegistrarUsuarioRequest(BaseModel):
@@ -64,8 +68,8 @@ class LeituraResponse(BaseModel):
 
 
 class ComandoRequest(BaseModel):
-    rele: str
-    acao: str  # "ligar" | "desligar"
+    rele: NomeRele
+    acao: Literal["ligar", "desligar"]
 
 
 class SetpointsRequest(BaseModel):
@@ -85,6 +89,19 @@ class ConfiguracaoResponse(BaseModel):
     ce_alvo: float
     intervalo_bomba: int
     modo_operacao: str
+
+
+class EstadoReportado(BaseModel):
+    """Payload publicado pelo ESP32 em devices/{id}/estado."""
+    modo: ModoOperacao
+    reles: dict[NomeRele, bool]
+
+
+class EstadoResponse(BaseModel):
+    modo: str | None
+    reles: dict[str, bool] | None
+    online: bool | None
+    atualizado_em: datetime | None
 
 
 class ConvidarMembroRequest(BaseModel):

@@ -5,6 +5,7 @@ def test_tabelas_esperadas_existem_no_metadata():
     nomes_tabela = set(User.metadata.tables.keys())
     assert nomes_tabela == {
         "users", "devices", "device_members", "device_invites", "leituras", "log_comandos",
+        "device_estado",
     }
 
 
