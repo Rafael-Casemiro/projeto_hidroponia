@@ -22,6 +22,40 @@
     min-height: auto !important;
 }
 
+.controles-cabecalho {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+}
+
+/* Estado reportado pela placa */
+.status-dispositivo {
+    font-size: 0.7rem;
+    font-weight: 800;
+    padding: 4px 10px;
+    border-radius: 999px;
+    color: var(--text-variant);
+    background: #f1f5f9;
+    white-space: nowrap;
+}
+
+.status-dispositivo.online {
+    color: var(--secondary);
+    background: #eefdf3;
+}
+
+.status-dispositivo.offline {
+    color: #ef4444;
+    background: #fef2f2;
+}
+
+/* Comando enviado, aguardando a placa confirmar */
+.switch.pendente {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
 .ph-inputs-container {
     display: flex;
     gap: 12px;

@@ -110,8 +110,11 @@
                     </div>
 
                     <div class="card card-compact" style="background: #f8fafc;">
-                        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 4px;">
-                            Controles Manuais</h3>
+                        <div class="controles-cabecalho">
+                            <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 4px;">
+                                Controles Manuais</h3>
+                            <span id="status-dispositivo" class="status-dispositivo">Sem dados</span>
+                        </div>
                         <p style="font-size: 0.8rem; color: var(--text-variant); margin-bottom: 24px;" id="manual-subtitle">Acionamento
                             direto de hardware (Apenas Modo Manual)</p>
 
@@ -147,15 +150,15 @@
                             <!-- Device 3 -->
                             <div class="device-card">
                                 <div class="device-info">
-                                    <div class="device-icon active">
+                                    <div class="device-icon">
                                         <span class="material-symbols-outlined">mode_fan</span>
                                     </div>
                                     <div class="device-details">
                                         <h4>Motobomba</h4>
-                                        <p class="active">ATIVO</p>
+                                        <p>INATIVO</p>
                                     </div>
                                 </div>
-                                <div class="switch active" data-rele="motobomba"></div>
+                                <div class="switch" data-rele="motobomba"></div>
                             </div>
 
                             <!-- Device 4 -->
@@ -201,6 +204,57 @@
                 : 'Acionamento direto de hardware (Apenas Modo Manual)';
         }
 
+        // ==========================================
+        // ESTADO REAL REPORTADO PELA PLACA
+        // ==========================================
+        // O painel não assume que um clique deu certo: mostra o que a placa
+        // reporta em /estado (inclusive o que a automação ligou sozinha).
+        const INTERVALO_ESTADO_MS = 3000;
+        const TEMPO_MAX_PENDENTE_MS = 6000;
+        let modoConfigurado = null;
+
+        function aplicarEstadoReles(reles) {
+            document.querySelectorAll('.switch').forEach(sw => {
+                const ligado = Boolean(reles[sw.getAttribute('data-rele')]);
+                sw.classList.toggle('active', ligado);
+                sw.classList.remove('pendente');
+                const deviceCard = sw.parentElement;
+                const details = deviceCard.querySelector('.device-details p');
+                const icon = deviceCard.querySelector('.device-icon');
+                if (details) { details.textContent = ligado ? 'ATIVO' : 'INATIVO'; details.classList.toggle('active', ligado); }
+                if (icon) icon.classList.toggle('active', ligado);
+            });
+        }
+
+        function aplicarStatusDispositivo(online) {
+            const badge = document.getElementById('status-dispositivo');
+            badge.classList.toggle('online', online === true);
+            badge.classList.toggle('offline', online === false);
+            badge.textContent = online === true ? 'Online' : online === false ? 'Offline' : 'Sem dados';
+        }
+
+        async function atualizarEstado() {
+            const deviceId = obterDeviceId();
+            try {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/estado`);
+                if (!resposta.ok) return;
+                const estado = await resposta.json();
+                aplicarStatusDispositivo(estado.online);
+                if (estado.reles) aplicarEstadoReles(estado.reles);
+                // Offline, o modo reportado pode estar velho: mostra o configurado.
+                const modo = estado.online !== false && estado.modo ? estado.modo : modoConfigurado;
+                if (modo) aplicarEstadoModo(modo);
+            } catch (e) {
+                console.error('Erro ao consultar estado do dispositivo:', e);
+            }
+        }
+
+        function atualizarEstadoEmBreve() {
+            // A placa confirma em ~1-2s (comando via MQTT + estado de volta)
+            setTimeout(atualizarEstado, 1000);
+            setTimeout(atualizarEstado, 2500);
+        }
+
         async function alterarModo(modo) {
             const deviceId = obterDeviceId();
             try {
@@ -211,7 +265,9 @@
                 });
                 const dados = await resposta.json().catch(() => ({}));
                 if (resposta.ok && dados.sucesso) {
+                    modoConfigurado = modo;
                     aplicarEstadoModo(modo);
+                    atualizarEstadoEmBreve();
                 } else {
                     alert(dados.detail || 'Falha ao alterar modo');
                 }
@@ -231,6 +287,7 @@
                 document.getElementById('ph_max').value = dados.ph_max;
                 document.getElementById('ce_alvo').value = dados.ce_alvo;
                 document.getElementById('intervalo_bomba').value = dados.intervalo_bomba;
+                modoConfigurado = dados.modo_operacao;
                 aplicarEstadoModo(dados.modo_operacao);
             } catch (e) {
                 console.error('Erro ao carregar configuração atual:', e);
@@ -246,14 +303,19 @@
             }
 
             carregarConfiguracaoAtual();
+            atualizarEstado();
+            setInterval(atualizarEstado, INTERVALO_ESTADO_MS);
 
             document.querySelectorAll('.switch').forEach(sw => {
                 sw.addEventListener('click', async () => {
                     const nomeRele = sw.getAttribute('data-rele');
-                    const estaAtivo = sw.classList.contains('active');
-                    const novoEstado = !estaAtivo;
+                    const novoEstado = !sw.classList.contains('active');
                     const deviceId = obterDeviceId();
 
+                    // Não troca o interruptor aqui: espera a placa confirmar
+                    // via /estado (atualizarEstado tira o "pendente").
+                    sw.classList.add('pendente');
+                    setTimeout(() => sw.classList.remove('pendente'), TEMPO_MAX_PENDENTE_MS);
                     try {
                         const resposta = await apiFetch(`/api/devices/${deviceId}/comando`, {
                             method: 'POST',
@@ -263,17 +325,13 @@
                         const dados = await resposta.json().catch(() => ({}));
 
                         if (resposta.ok && dados.sucesso) {
-                            sw.classList.toggle('active');
-                            const deviceCard = sw.parentElement;
-                            const details = deviceCard.querySelector('.device-details p');
-                            const icon = deviceCard.querySelector('.device-icon');
-                            const ligado = sw.classList.contains('active');
-                            if (details) { details.textContent = ligado ? 'ATIVO' : 'INATIVO'; details.classList.toggle('active', ligado); }
-                            if (icon) icon.classList.toggle('active', ligado);
+                            atualizarEstadoEmBreve();
                         } else {
+                            sw.classList.remove('pendente');
                             alert(dados.detail || 'Falha ao controlar relé');
                         }
                     } catch (e) {
+                        sw.classList.remove('pendente');
                         console.error('Erro ao controlar relé:', e);
                         alert('Erro de conexão ao controlar relé');
                     }
