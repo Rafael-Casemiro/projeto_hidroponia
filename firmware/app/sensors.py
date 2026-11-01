@@ -167,28 +167,110 @@ rotina_bomba_andamento = False
 # uma reconexão (DNS/TLS bloqueiam o event loop por alguns segundos, o que
 # esticaria a dose de 3s) nem reinicia a placa nesse intervalo.
 dose_ph_em_andamento = False
-ultimo_acionamento_bomba = 0
+# None = nenhum ciclo ainda desde o boot/entrada no modo automático: o
+# primeiro ciclo começa na hora. (Com 0, o relógio do ESP32 — que começa
+# perto de zero sem NTP — fazia o primeiro ciclo esperar o intervalo inteiro.)
+ultimo_acionamento_bomba = None
+_tarefa_bomba = None
 DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
 DURACAO_DOSE_PH_SEGUNDOS = 3  # 3 s de dose por ciclo de ajuste
 
+# Configuração em vigor, lida do cultivo.json no boot e reaplicada na hora
+# em que uma mudança chega pelo MQTT (aplicar_configuracao) — antes era
+# relida a cada 60s pela máquina de estados, que ainda podia estar presa
+# numa leitura de pH/TDS.
+CONFIG = {
+    "modo_auto": False,
+    "ph_min": 5.5,
+    "ph_max": 6.5,
+    "intervalo_bomba_s": 15 * 60,
+}
+
+_RELES_NOMEADOS = (
+    ("motobomba", "rele_motobomba"),
+    ("valvula", "rele_valvula"),
+    ("bomba_ph_up", "rele_ph_up"),
+    ("bomba_ph_down", "rele_ph_down"),
+)
+
+
+def estado_atual():
+    """Modo e relés como estão de fato na placa — publicado retido em
+    devices/{id}/estado para o painel mostrar o estado real."""
+    modulo = globals()
+    reles = {}
+    for nome, variavel in _RELES_NOMEADOS:
+        pino = modulo[variavel]
+        reles[nome] = bool(pino) and pino.value() == RELE_LIGADO
+    return {"modo": "AUTOMATICO" if CONFIG["modo_auto"] else "MANUAL", "reles": reles}
+
+
+def _notificar_estado():
+    telemetria.enviar_estado(estado_atual())
+
+
+def _set_rele(pino, ligado):
+    """Único ponto de escrita dos 4 relés de atuadores: avisa a nuvem
+    quando o estado muda (comando manual, automação ou failsafe)."""
+    if not pino:
+        return
+    novo = RELE_LIGADO if ligado else RELE_DESLIGADO
+    if pino.value() != novo:
+        pino.value(novo)
+        _notificar_estado()
+
 
 def desligar_atuadores():
-    """Coloca todos os relés em estado seguro (usado antes de um reboot deliberado)."""
+    """Coloca todos os relés em estado seguro (reboot deliberado, troca de modo)."""
     for pino in (rele_motobomba, rele_valvula, rele_ph_up, rele_ph_down):
-        if pino:
-            pino.value(RELE_DESLIGADO)
+        _set_rele(pino, False)
     if rele_tds:
         rele_tds.value(1)
+
+
+def recarregar_config():
+    try:
+        dados = storage.obter_dados_cultivo()
+        sp = dados.get("setpoints", {})
+        CONFIG["modo_auto"] = dados.get("modo_operacao", "MANUAL") == "AUTOMATICO"
+        CONFIG["ph_min"] = float(sp.get("ph_min", 5.5))
+        CONFIG["ph_max"] = float(sp.get("ph_max", 6.5))
+        CONFIG["intervalo_bomba_s"] = int(sp.get("intervalo_bomba", 15)) * 60
+    except Exception as e:
+        print(f"[CONFIG] Erro ao ler configurações: {e}")
+
+
+def _cancelar_ciclo_bomba():
+    if _tarefa_bomba is not None and rotina_bomba_andamento:
+        _tarefa_bomba.cancel()  # o finally da rotina desliga a motobomba
+
+
+def aplicar_configuracao():
+    """Chamada pelo mqtt_client depois de gravar setpoints/modo vindos da
+    nuvem. Setpoints valem a partir da próxima decisão da automação; uma
+    troca de modo desliga todos os atuadores (inclusive o ciclo da bomba em
+    andamento) para o novo modo começar do zero — em AUTOMATICO a automação
+    religa o que precisar no segundo seguinte, com um ciclo de bomba novo."""
+    global ultimo_acionamento_bomba
+    modo_anterior = CONFIG["modo_auto"]
+    recarregar_config()
+    if CONFIG["modo_auto"] == modo_anterior:
+        return
+    print(f"[CONFIG] Modo alterado para {'AUTOMATICO' if CONFIG['modo_auto'] else 'MANUAL'}.")
+    _cancelar_ciclo_bomba()
+    desligar_atuadores()
+    ultimo_acionamento_bomba = None
+    _notificar_estado()
 
 
 async def _dosar_ph(rele):
     global dose_ph_em_andamento
     dose_ph_em_andamento = True
     try:
-        rele.value(RELE_LIGADO)
+        _set_rele(rele, True)
         await asyncio.sleep(DURACAO_DOSE_PH_SEGUNDOS)
     finally:
-        rele.value(RELE_DESLIGADO)
+        _set_rele(rele, False)
         dose_ph_em_andamento = False
 
 
@@ -197,23 +279,51 @@ async def rotina_acionar_bomba():
     rotina_bomba_andamento = True
     print(f"\n[AUTOMAÇÃO] Motobomba ligada por ciclo automático ({DURACAO_BOMBA_SEGUNDOS // 60} min)...")
     try:
-        if rele_motobomba:
-            rele_motobomba.value(RELE_LIGADO)
+        _set_rele(rele_motobomba, True)
         await asyncio.sleep(DURACAO_BOMBA_SEGUNDOS)
     except Exception as e:
         print(f"[AUTOMAÇÃO] Erro no ciclo da motobomba: {e}")
     finally:
-        if rele_motobomba:
-            rele_motobomba.value(RELE_DESLIGADO)
+        _set_rele(rele_motobomba, False)
         print("[AUTOMAÇÃO] Motobomba desligada. Aguardando próximo ciclo.")
         rotina_bomba_andamento = False
+
+
+async def loop_automacao():
+    """Task própria (1s) para válvula por nível e ciclo da motobomba: antes
+    isso rodava no topo da máquina de estados de sensores, que fica até
+    ~70s presa nas esperas de leitura de pH/TDS sem reagir ao nível."""
+    global ultimo_acionamento_bomba, _tarefa_bomba
+    print("[AUTOMAÇÃO] Loop de automação iniciado.")
+    while True:
+        try:
+            if CONFIG["modo_auto"]:
+                # Válvula solenoide: abre quando nível baixo, fecha quando OK
+                if rele_valvula is not None and sensor_nivel is not None:
+                    nivel_baixo = sensor_nivel.value() == 0
+                    if nivel_baixo != (rele_valvula.value() == RELE_LIGADO):
+                        _set_rele(rele_valvula, nivel_baixo)
+                        print("[AUTOMAÇÃO] Válvula solenoide " +
+                              ("ABERTA - nível baixo" if nivel_baixo else "FECHADA - nível normalizado"))
+
+                # Motobomba: dispara a cada intervalo_bomba minutos
+                agora = time.time()
+                if not rotina_bomba_andamento and (
+                    ultimo_acionamento_bomba is None
+                    or agora - ultimo_acionamento_bomba >= CONFIG["intervalo_bomba_s"]
+                ):
+                    ultimo_acionamento_bomba = agora
+                    _tarefa_bomba = asyncio.create_task(rotina_acionar_bomba())
+        except Exception as e:
+            print(f"[AUTOMAÇÃO] Erro no loop de automação: {e}")
+        await asyncio.sleep(1)
 
 async def atualizar_leituras_cache():
     """
     Máquina de estados para escalonamento assíncrono de leituras.
     Controla o tempo independentemente para cada sensor garantindo estabilidade e logs corretos.
     """
-    global CACHE_SENSORES, adc_tds, ds_sensor_inst, roms_inst, ultimo_acionamento_bomba, rotina_bomba_andamento
+    global CACHE_SENSORES, adc_tds, ds_sensor_inst, roms_inst
     import gc
     
     # Delay de boot para rede estabilizar
@@ -228,52 +338,12 @@ async def atualizar_leituras_cache():
     INTERVALO_TELEMETRIA = 60  # segundos — igual ao INTERVALO_TDS, o mais curto dos dois
     # (< INTERVALO_TDS fazia o mesmo valor em cache ser publicado 2x antes da próxima leitura)
 
-    # Cache de configurações (evita leitura de disco a cada segundo)
-    ultimo_refresh_config = 0
-    INTERVALO_REFRESH_CONFIG = 60
-    modo_auto = False
-    intervalo_bomba_s = 15 * 60
-    ph_min_set = 5.5
-    ph_max_set = 6.5
-
+    # Válvula e motobomba ficam em loop_automacao(); aqui só sobram as
+    # leituras e a dosagem de pH, que depende da leitura recém-feita.
     while True:
         agora = time.time()
 
         try:
-            # Atualiza configurações do storage a cada 60s
-            if agora - ultimo_refresh_config >= INTERVALO_REFRESH_CONFIG or ultimo_refresh_config == 0:
-                try:
-                    config = storage.obter_dados_cultivo()
-                    modo_auto = config.get("modo_operacao", "MANUAL") == "AUTOMATICO"
-                    _sp = config.get("setpoints", {})
-                    intervalo_bomba_s = int(_sp.get("intervalo_bomba", 15)) * 60
-                    ph_min_set = float(_sp.get("ph_min", 5.5))
-                    ph_max_set = float(_sp.get("ph_max", 6.5))
-                    ultimo_refresh_config = agora
-                except Exception as e:
-                    print(f"[CONFIG] Erro ao ler configurações: {e}")
-
-            # =========================================================
-            # ESTADO 0: AUTOMAÇÃO (válvula por nível + bomba por timer)
-            # =========================================================
-            if modo_auto:
-                # Válvula solenoide: abre quando nível baixo, fecha quando OK
-                if rele_valvula is not None and sensor_nivel is not None:
-                    if sensor_nivel.value() == 0:
-                        if rele_valvula.value() != RELE_LIGADO:
-                            rele_valvula.value(RELE_LIGADO)
-                            print("[AUTOMAÇÃO] Válvula solenoide ABERTA - nível baixo")
-                    else:
-                        if rele_valvula.value() != RELE_DESLIGADO:
-                            rele_valvula.value(RELE_DESLIGADO)
-                            print("[AUTOMAÇÃO] Válvula solenoide FECHADA - nível normalizado")
-
-                # Motobomba: dispara a cada intervalo_bomba minutos
-                if not rotina_bomba_andamento:
-                    if agora - ultimo_acionamento_bomba >= intervalo_bomba_s:
-                        asyncio.create_task(rotina_acionar_bomba())
-                        ultimo_acionamento_bomba = agora
-
             # =========================================================
             # ESTADO 1: LEITURA DE PH (A cada 15 min)
             # =========================================================
@@ -294,7 +364,9 @@ async def atualizar_leituras_cache():
                 print(f"[SENSORS] ✅ Leitura de pH concluída e cacheada: {ph_lido}")
 
                 # ── Dosagem automática de pH ──────────────────────────
-                if modo_auto and isinstance(ph_lido, float):
+                if CONFIG["modo_auto"] and isinstance(ph_lido, float):
+                    ph_min_set = CONFIG["ph_min"]
+                    ph_max_set = CONFIG["ph_max"]
                     nivel_ok = sensor_nivel is None or sensor_nivel.value() == 1
                     if not nivel_ok:
                         print("[AUTOMAÇÃO] Dosagem ignorada — nível de água baixo.")
@@ -380,10 +452,8 @@ async def atualizar_leituras_cache():
             # Failsafe: garante todos os relés críticos desligados
             if rele_tds:
                 rele_tds.value(1)
-            if rele_ph_up:
-                rele_ph_up.value(RELE_DESLIGADO)
-            if rele_ph_down:
-                rele_ph_down.value(RELE_DESLIGADO)
+            _set_rele(rele_ph_up, False)
+            _set_rele(rele_ph_down, False)
             await asyncio.sleep(5)
 
 def obter_nivel_str():
@@ -460,10 +530,18 @@ def acionar_rele(nome_rele, comando_ligar):
     if not pino:
         return False, f"Relé '{nome_rele}' não reconhecido."
 
-    novo_estado = RELE_LIGADO if comando_ligar else RELE_DESLIGADO
-    pino.value(novo_estado)
-    
     acao = "LIGADO" if comando_ligar else "DESLIGADO"
+    # Em AUTOMATICO a automação é dona dos relés: um acionamento manual
+    # brigaria com ela (ex: válvula religada/desligada no segundo seguinte)
+    # ou ficaria ligado sem ninguém desligar (dosadoras). O backend já
+    # recusa; esta checagem cobre comandos publicados direto no broker.
+    if CONFIG["modo_auto"]:
+        print(f"[RELES] Comando ignorado em modo AUTOMATICO: {nome_rele} -> {acao}")
+        _notificar_estado()
+        return False, "Dispositivo em modo AUTOMATICO."
+
+    _set_rele(pino, comando_ligar)
+    _notificar_estado()  # confirma ao painel mesmo se o relé já estava assim
     print(f"[RELES] Comando recebido: {nome_rele} -> {acao}")
-    
+
     return True, f"{nome_rele} foi {acao} com sucesso."
