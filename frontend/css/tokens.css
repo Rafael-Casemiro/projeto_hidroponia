@@ -1,0 +1,102 @@
+/* ==========================================
+   HydroPrecision — Design tokens
+   Marca em teal (água); verde/âmbar/vermelho só para status.
+   Tema claro em :root; escuro segue o sistema operacional.
+   ========================================== */
+:root {
+     --bg: #F5F7F6;
+     --surface: #FFFFFF;
+     --surface-2: #EEF3F1;
+     --text: #0E1B19;
+     --muted: #4A5A57;
+     --border: #DCE5E2;
+     --border-input: #6B7C78;
+     --track: #E3EAE8;
+
+     --brand: #0F766E;
+     --brand-strong: #115E59;
+     --brand-soft: #D5F0EC;
+     --on-brand: #FFFFFF;
+
+     --ok: #15803D;
+     --ok-soft: #DCFCE7;
+     --warn: #B45309;
+     --warn-soft: #FEF3C7;
+     --danger: #B91C1C;
+     --danger-soft: #FEE2E2;
+
+     --shadow-1: 0 1px 2px rgba(14, 27, 25, 0.06), 0 1px 3px rgba(14, 27, 25, 0.05);
+     --shadow-2: 0 8px 24px rgba(14, 27, 25, 0.12);
+
+     --font-sans: 'Fira Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+     --font-data: 'Fira Code', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+     --fs-12: 0.75rem;
+     --fs-13: 0.8125rem;
+     --fs-14: 0.875rem;
+     --fs-15: 0.9375rem;
+     --fs-16: 1rem;
+     --fs-18: 1.125rem;
+     --fs-20: 1.25rem;
+     --fs-24: 1.5rem;
+     --fs-28: 1.75rem;
+     --fs-40: 2.5rem;
+
+     --sp-1: 4px;
+     --sp-2: 8px;
+     --sp-3: 12px;
+     --sp-4: 16px;
+     --sp-5: 20px;
+     --sp-6: 24px;
+     --sp-8: 32px;
+     --sp-10: 40px;
+     --sp-16: 64px;
+
+     --r-sm: 8px;
+     --r-md: 12px;
+     --r-lg: 16px;
+     --r-full: 999px;
+
+     --z-header: 100;
+     --z-tabbar: 100;
+     --z-toast: 300;
+
+     --dur: 180ms;
+     --ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+
+     --appbar-h: 60px;
+     --tabbar-h: 64px;
+     --conteudo-max: 1200px;
+
+     color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+     :root {
+          --bg: #0B1413;
+          --surface: #111E1C;
+          --surface-2: #182825;
+          --text: #E4EEEB;
+          --muted: #9DB2AD;
+          --border: #263A36;
+          --border-input: #6F8782;
+          --track: #22332F;
+
+          --brand: #2DD4BF;
+          --brand-strong: #5EEAD4;
+          --brand-soft: #123B37;
+          --on-brand: #04201D;
+
+          --ok: #4ADE80;
+          --ok-soft: #12301F;
+          --warn: #FBBF24;
+          --warn-soft: #3A2A0A;
+          --danger: #F87171;
+          --danger-soft: #3B1515;
+
+          --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+          --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+
+          color-scheme: dark;
+     }
+}
