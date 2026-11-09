@@ -16,6 +16,7 @@ _endereco = None  # resultado do getaddrinfo reaproveitado entre reconexões
 _ultimo_ping = 0
 _ultimo_dado_recebido = 0
 _telemetria_pendente = None
+_estado_pendente = None
 
 _TIMEOUT_MS = 10000          # prazo para ler/escrever UM pacote inteiro
 _KEEPALIVE_S = 30
@@ -46,6 +47,7 @@ if device_config is not None:
     _prefixo = "devices/" + device_config.DEVICE_ID
     _T_STATUS = (_prefixo + "/status").encode()
     _T_TELEMETRIA = (_prefixo + "/telemetria").encode()
+    _T_ESTADO = (_prefixo + "/estado").encode()
     _T_COMANDO = (_prefixo + "/comando").encode()
     _T_CONFIG_SETPOINTS = (_prefixo + "/config/setpoints").encode()
     _T_CONFIG_MODO = (_prefixo + "/config/modo_operacao").encode()
@@ -316,8 +318,10 @@ def _ao_receber_mensagem(topico, mensagem):
                 dados.get("ph_min"), dados.get("ph_max"),
                 dados.get("ce_alvo"), dados.get("intervalo_bomba"),
             )
+            sensors.aplicar_configuracao()
         elif topico.endswith("/config/modo_operacao"):
             storage.alterar_modo_operacao(dados.get("modo"))
+            sensors.aplicar_configuracao()
         else:
             tipo = dados.get("tipo")
             if tipo == "rele":
@@ -327,8 +331,10 @@ def _ao_receber_mensagem(topico, mensagem):
                     dados.get("ph_min"), dados.get("ph_max"),
                     dados.get("ce_alvo"), dados.get("intervalo_bomba"),
                 )
+                sensors.aplicar_configuracao()
             elif tipo == "modo_operacao":
                 storage.alterar_modo_operacao(dados.get("modo"))
+                sensors.aplicar_configuracao()
             else:
                 print(f"[MQTT] Tipo de comando desconhecido: {tipo}")
     except Exception as e:
@@ -444,6 +450,23 @@ def publicar_telemetria(dados):
     _telemetria_pendente = dados
 
 
+def publicar_estado(dados):
+    """Agenda o estado (modo + relés) para publicação RETIDA em
+    devices/{DEVICE_ID}/estado — retido para o backend receber o estado
+    atual assim que (re)assinar, mesmo que a mudança tenha sido antes.
+    Mesmo esquema de publicar_telemetria: sem I/O, só o mais recente."""
+    global _estado_pendente
+    _estado_pendente = dados
+
+
+async def _publicar_estado_pendente():
+    global _estado_pendente
+    dados = _estado_pendente
+    await _escrever(_montar_publish(_T_ESTADO, ujson.dumps(dados).encode(), retain=True))
+    if _estado_pendente is dados:
+        _estado_pendente = None
+
+
 async def _publicar_telemetria_pendente():
     global _telemetria_pendente
     dados = _telemetria_pendente
@@ -507,11 +530,14 @@ async def loop_mqtt():
     - Último recurso: _LIMITE_SEM_NUVEM_S sem broker por qualquer motivo
       reinicia (cobre um driver de Wi-Fi travado).
     Os reboots são sempre adiados enquanto houver dose/bomba em ciclo."""
-    global _ultimo_ping
+    global _ultimo_ping, _estado_pendente
     if device_config is None:
         print("[MQTT] device_config não encontrado — recursos de nuvem desativados.")
         return
     from app import sensors
+    # Estado inicial: a conexão do boot (conectar_inicial) aconteceu antes de
+    # sensors existir, então ninguém publicou o estado ainda.
+    _estado_pendente = sensors.estado_atual()
     wlan = network.WLAN(network.STA_IF)
     atraso_reconexao = _BACKOFF_MIN_S
     falhas_memoria = 0
@@ -544,6 +570,7 @@ async def loop_mqtt():
                 _log_memoria("antes de conectar")
                 await _conectar()
                 _log_memoria("conectado")
+                _estado_pendente = sensors.estado_atual()  # republica após reconectar
                 atraso_reconexao = _BACKOFF_MIN_S
                 falhas_memoria = 0
                 sem_nuvem_desde = None
@@ -551,6 +578,8 @@ async def loop_mqtt():
                 raise OSError(f"Sem dados do broker há mais de {_LIMITE_INATIVIDADE_S}s")
 
             await _verificar_mensagens()
+            if _estado_pendente is not None:
+                await _publicar_estado_pendente()
             if _telemetria_pendente is not None:
                 await _publicar_telemetria_pendente()
             if time.time() - _ultimo_ping >= _INTERVALO_PING_S:

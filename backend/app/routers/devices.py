@@ -15,7 +15,7 @@ from app.deps import (
     get_publicador_configuracao_modo,
     get_publicador_configuracao_setpoints,
 )
-from app.models import Device, DeviceInvite, DeviceMember, Leitura, LogComando, User
+from app.models import Device, DeviceEstado, DeviceInvite, DeviceMember, Leitura, LogComando, User
 from app.schemas import (
     CriarDeviceRequest,
     ComandoRequest,
@@ -24,6 +24,7 @@ from app.schemas import (
     ConvidarMembroResponse,
     DeviceCriadoResponse,
     DeviceResponse,
+    EstadoResponse,
     LeituraResponse,
     MembroResponse,
     TelemetriaRequest,
@@ -164,6 +165,11 @@ def enviar_comando(
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
+    if _modo_operacao_atual(db, device_id) == "AUTOMATICO":
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Dispositivo em modo AUTOMÁTICO: mude para MANUAL para acionar os relés.",
+        )
 
     # Publish MQTT command with error handling
     try:
@@ -219,6 +225,45 @@ _PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bo
 _PADRAO_MODO_OPERACAO = "MANUAL"
 
 
+def _modo_operacao_atual(db: Session, device_id: str) -> str:
+    """Modo pedido pelo painel (última entrada em log_comandos). Sem nenhuma
+    troca registrada ainda, usa o que o próprio dispositivo reportou e, por
+    último, o padrão do firmware."""
+    ultimo_modo = (
+        db.query(LogComando)
+        .filter(LogComando.device_id == device_id, LogComando.rele == "modo_operacao")
+        .order_by(LogComando.timestamp.desc())
+        .first()
+    )
+    if ultimo_modo is not None:
+        return ultimo_modo.acao
+    estado = db.get(DeviceEstado, device_id)
+    if estado is not None and estado.modo is not None:
+        return estado.modo
+    return _PADRAO_MODO_OPERACAO
+
+
+@router.get("/{device_id}/estado", response_model=EstadoResponse)
+def obter_estado(
+    device_id: str,
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Estado real reportado pela placa (modo, relés, online/offline) — o
+    painel usa isto para mostrar o que está de fato ligado, inclusive o que
+    a automação acionou sozinha."""
+    get_device_membership(device_id, usuario, db)
+    estado = db.get(DeviceEstado, device_id)
+    if estado is None:
+        return EstadoResponse(modo=None, reles=None, online=None, atualizado_em=None)
+    return EstadoResponse(
+        modo=estado.modo,
+        reles=json.loads(estado.reles) if estado.reles else None,
+        online=estado.online,
+        atualizado_em=estado.estado_em,
+    )
+
+
 @router.get("/{device_id}/configuracao", response_model=ConfiguracaoResponse)
 def obter_configuracao(
     device_id: str,
@@ -251,17 +296,7 @@ def obter_configuracao(
         except (ValueError, KeyError):
             pass
 
-    modo_operacao = _PADRAO_MODO_OPERACAO
-    ultimo_modo = (
-        db.query(LogComando)
-        .filter(LogComando.device_id == device_id, LogComando.rele == "modo_operacao")
-        .order_by(LogComando.timestamp.desc())
-        .first()
-    )
-    if ultimo_modo is not None:
-        modo_operacao = ultimo_modo.acao
-
-    return ConfiguracaoResponse(**setpoints, modo_operacao=modo_operacao)
+    return ConfiguracaoResponse(**setpoints, modo_operacao=_modo_operacao_atual(db, device_id))
 
 
 @router.post("/{device_id}/setpoints")

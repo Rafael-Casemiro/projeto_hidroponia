@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from sqlalchemy import DateTime, Float, ForeignKey, Integer, String
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -61,6 +61,22 @@ class LogComando(Base):
     rele: Mapped[str] = mapped_column(String(50), nullable=False)
     acao: Mapped[str] = mapped_column(String(255), nullable=False)  # "ligar" | "desligar" | JSON payload
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_agora)
+
+
+class DeviceEstado(Base):
+    """Último estado reportado pelo próprio dispositivo via MQTT (modo e relés
+    em devices/{id}/estado, online/offline em devices/{id}/status).
+
+    Tabela própria em vez de colunas novas em `devices`: create_all só cria
+    tabelas que ainda não existem, não altera as já criadas no Supabase."""
+    __tablename__ = "device_estado"
+
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), primary_key=True)
+    modo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    reles: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON {"motobomba": true, ...}
+    estado_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    online: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+    status_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class DeviceInvite(Base):

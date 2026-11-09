@@ -1,6 +1,6 @@
 import asyncio
 import network
-from app.sensors import atualizar_leituras_cache, iniciar_wdt, loop_wdt
+from app.sensors import atualizar_leituras_cache, iniciar_wdt, loop_automacao, loop_wdt, recarregar_config
 from app.mqtt_client import loop_mqtt
 
 
@@ -34,6 +34,11 @@ async def iniciar_sistema():
     print(f"IP: {ip}")
     print("=========================================")
 
+    # Antes de qualquer task: loop_mqtt publica o estado inicial (com o modo)
+    # e loop_automacao decide válvula/bomba a partir desta configuração.
+    recarregar_config()
+
     asyncio.create_task(loop_wdt())
+    asyncio.create_task(loop_automacao())
     asyncio.create_task(loop_mqtt())
     await loop_sensores_async()
