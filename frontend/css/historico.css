@@ -1,20 +1,116 @@
-@media (max-width:768px) {
-     .top-bar {
+/* --- Histórico --- */
+.historico-card {
+     padding: 0;
+     gap: 0;
+     overflow: hidden;
+}
+
+.historico-barra {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-3) var(--sp-4);
+     flex-wrap: wrap;
+     padding: var(--sp-3) var(--sp-4);
+     border-bottom: 1px solid var(--border);
+}
+
+.historico-filtro {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-2);
+}
+
+#texto-contagem {
+     flex: 1;
+     font-size: var(--fs-14);
+     min-width: 160px;
+}
+
+.tabela-historico tbody th {
+     font-weight: 500;
+     text-align: left;
+     padding: var(--sp-3) var(--sp-4);
+     border-top: 1px solid var(--border);
+     white-space: nowrap;
+}
+
+.tabela-historico tbody tr:hover {
+     background: var(--surface-2);
+}
+
+.tabela-historico .valor-atencao,
+.tabela-historico .valor-perigo {
+     font-weight: 600;
+}
+
+.tabela-historico .valor-atencao { color: var(--warn); }
+.tabela-historico .valor-perigo { color: var(--danger); }
+
+.tabela-historico td .icon {
+     vertical-align: -3px;
+     margin-right: 4px;
+}
+
+/* Celular: cada leitura vira um cartão com rótulo + valor */
+@media (max-width: 767px) {
+     .tabela-historico thead {
+          position: absolute;
+          width: 1px;
+          height: 1px;
+          overflow: hidden;
+          clip: rect(0, 0, 0, 0);
+     }
+
+     .tabela-historico,
+     .tabela-historico tbody,
+     .tabela-historico tr {
+          display: block;
+     }
+
+     .tabela-historico tr {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: var(--sp-2) var(--sp-4);
+          padding: var(--sp-4);
+          border-top: 1px solid var(--border);
+     }
+
+     .tabela-historico tr:hover {
+          background: transparent;
+     }
+
+     .tabela-historico tbody th,
+     .tabela-historico td {
+          display: block;
+          padding: 0;
+          border: 0;
+          white-space: normal;
+     }
+
+     .tabela-historico tbody th {
+          grid-column: 1;
+          font-weight: 600;
+     }
+
+     .tabela-historico td[data-rotulo="Status"] {
+          grid-column: 2;
+          text-align: right;
+          align-self: start;
+     }
+
+     .tabela-historico td[data-rotulo="Status"]::before {
           display: none;
      }
 
-     .mobile-nav {
-          display: flex;
-     }
-
-     .main-content {
-          margin-top: 10px;
-          padding: 16px;
-          padding-bottom: 80px;
-     }
-
-     .data-table th, .data-table td {
-          padding: 8px;
-          font-size: 0.75rem;
+     .tabela-historico td::before {
+          content: attr(data-rotulo);
+          display: block;
+          margin-bottom: 2px;
+          font-family: var(--font-sans);
+          font-size: var(--fs-12);
+          font-weight: 600;
+          color: var(--muted);
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
      }
 }

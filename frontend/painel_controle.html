@@ -1,207 +1,170 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-exige-sessao>
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HydroPrecision - Automação e Controle</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0F766E">
+    <title>Controle · HydroPrecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/componentes.css">
+    <link rel="stylesheet" href="css/shell.css">
     <link rel="stylesheet" href="css/painel_controle.css">
     <script src="config.js"></script>
     <script src="api.js"></script>
+    <script src="ui.js"></script>
 </head>
 
-<body>
-    <!-- Top Bar -->
-    <header class="top-bar">
-        <a href="#" class="brand">HydroPrecision</a>
-        <nav>
-            <a href="painel_principal.html">Monitoramento</a>
-            <a href="painel_controle.html" class="active">Controle</a>
-            <a href="historico.html">Histórico</a>
-            <a href="painel_perfil.html">Perfil</a>
-        </nav>
-        <div class="actions">
-            <button class="logout-btn-nav" id="logout-btn" title="Sair">
-                <span class="material-symbols-outlined">logout</span>
-            </button>
+<body data-pagina="controle">
+    <main id="conteudo" class="conteudo" tabindex="-1">
+        <div class="titulo-pagina">
+            <div>
+                <h1>Controle</h1>
+                <p class="subtitulo">Escolha o modo de operação, acione os atuadores e ajuste os setpoints.</p>
+            </div>
+            <div class="meta">
+                <span id="status-dispositivo" class="chip chip-neutro" role="status">Verificando placa…</span>
+            </div>
         </div>
-    </header>
 
-    <div class="app-layout">
-        <!-- Main Content -->
-        <main class="main-content">
-            <div class="flex-between" style="margin-bottom: 24px; align-items: flex-end;">
-                <div>
-                    <h1 style="font-size: 1.8rem;">Painel de Automação e Controle</h1>
-                </div>
-                <div class="restricted-badge">
-                    <div class="dot"></div>
-                    Acesso Restrito ao Administrador
-                </div>
+        <div class="controle-grid">
+            <div class="controle-coluna">
+                <!-- Modo de Operação -->
+                <section class="card" aria-labelledby="titulo-modo">
+                    <h2 class="card-titulo" id="titulo-modo">Modo de operação</h2>
+                    <div class="segmentado" role="radiogroup" aria-labelledby="titulo-modo" id="modo-control">
+                        <button type="button" role="radio" id="btn-manual" data-modo="MANUAL" aria-checked="true">Manual</button>
+                        <button type="button" role="radio" id="btn-auto" data-modo="AUTOMATICO" aria-checked="false" tabindex="-1">Automático</button>
+                    </div>
+                    <p id="modo-desc" class="card-descricao">Você liga e desliga cada atuador abaixo.</p>
+                </section>
+
+                <!-- Atuadores -->
+                <section class="card" aria-labelledby="titulo-atuadores">
+                    <div class="card-cabecalho">
+                        <h2 class="card-titulo" id="titulo-atuadores">Atuadores</h2>
+                    </div>
+                    <div class="aviso aviso-info" id="aviso-automatico" hidden>
+                        <svg class="icon" aria-hidden="true"><use href="#i-cadeado"/></svg>
+                        <p>No modo automático a placa controla os atuadores. Mude para Manual para acioná-los.</p>
+                    </div>
+
+                    <div class="atuadores">
+                        <div class="atuador">
+                            <div class="atuador-info">
+                                <div class="atuador-icone"><svg class="icon" aria-hidden="true"><use href="#i-seta-cima"/></svg></div>
+                                <div>
+                                    <h3 id="nome-ph-up">Dosadora pH+</h3>
+                                    <p class="atuador-estado">Desligada</p>
+                                </div>
+                            </div>
+                            <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="nome-ph-up" data-rele="bomba_ph_up"></button>
+                        </div>
+
+                        <div class="atuador">
+                            <div class="atuador-info">
+                                <div class="atuador-icone"><svg class="icon" aria-hidden="true"><use href="#i-seta-baixo"/></svg></div>
+                                <div>
+                                    <h3 id="nome-ph-down">Dosadora pH−</h3>
+                                    <p class="atuador-estado">Desligada</p>
+                                </div>
+                            </div>
+                            <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="nome-ph-down" data-rele="bomba_ph_down"></button>
+                        </div>
+
+                        <div class="atuador">
+                            <div class="atuador-info">
+                                <div class="atuador-icone"><svg class="icon" aria-hidden="true"><use href="#i-bomba"/></svg></div>
+                                <div>
+                                    <h3 id="nome-motobomba">Motobomba</h3>
+                                    <p class="atuador-estado">Desligada</p>
+                                </div>
+                            </div>
+                            <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="nome-motobomba" data-rele="motobomba"></button>
+                        </div>
+
+                        <div class="atuador">
+                            <div class="atuador-info">
+                                <div class="atuador-icone"><svg class="icon" aria-hidden="true"><use href="#i-valvula"/></svg></div>
+                                <div>
+                                    <h3 id="nome-valvula">Válvula solenoide</h3>
+                                    <p class="atuador-estado">Fechada</p>
+                                </div>
+                            </div>
+                            <button type="button" class="switch" role="switch" aria-checked="false" aria-labelledby="nome-valvula" data-rele="valvula"></button>
+                        </div>
+                    </div>
+                </section>
             </div>
 
-            <div class="control-layout-grid">
-                <!-- Left Column -->
-                <div class="control-column">
-                    <!-- Setpoints -->
-                    <div class="card card-compact">
-                        <h3
-                            style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
-                            <span class="material-symbols-outlined" style="font-size: 20px;">tune</span>
-                            Ajuste de Setpoints
-                        </h3>
-
-                        <div class="input-field">
-                            <label>Faixa de pH (Mínimo / Máximo)</label>
-                            <div class="ph-inputs-container">
-                                <div class="input-with-suffix">
-                                    <input id="ph_min" type="text" value="5.0">
-                                    <span class="suffix">MÍN</span>
-                                </div>
-                                <div class="input-with-suffix">
-                                    <input id="ph_max" type="text" value="6.5">
-                                    <span class="suffix">MÁX</span>
-                                </div>
+            <!-- Setpoints -->
+            <section class="card" aria-labelledby="titulo-setpoints">
+                <h2 class="card-titulo" id="titulo-setpoints">Setpoints</h2>
+                <form id="form-setpoints" class="form-setpoints" novalidate>
+                    <div class="campo" id="campo-ph">
+                        <span class="campo-rotulo" id="rotulo-ph">Faixa de pH</span>
+                        <div class="par-campos" role="group" aria-labelledby="rotulo-ph">
+                            <div class="input-com-sufixo">
+                                <input id="ph_min" inputmode="decimal" autocomplete="off" value="5.5" aria-label="pH mínimo" aria-describedby="msg-ph">
+                                <span class="sufixo" aria-hidden="true">mín</span>
                             </div>
-                            <div
-                                style="font-size: 0.65rem; color: var(--secondary); font-weight: 700; margin-top: 4px;">
-                                Sistema buscará manter o pH nesta faixa</div>
-                        </div>
-
-                        <div class="input-field">
-                            <label>LIMITE DE CE</label>
-                            <div class="input-with-suffix">
-                                <input id="ce_alvo" type="text" value="2.0">
-                                <span class="suffix">mS/cm</span>
-                            </div>
-                            <div style="font-size: 0.65rem; color: var(--outline); font-weight: 700; margin-top: 4px;">
-                                Ex: 1.2 mS/cm (aprox. 600 PPM)</div>
-                        </div>
-
-                        <div class="input-field">
-                            <label>INTERVALO DA BOMBA</label>
-                            <div class="input-with-suffix">
-                                <input id="intervalo_bomba" type="number" value="15">
-                                <span class="suffix">min</span>
+                            <div class="input-com-sufixo">
+                                <input id="ph_max" inputmode="decimal" autocomplete="off" value="6.5" aria-label="pH máximo" aria-describedby="msg-ph">
+                                <span class="sufixo" aria-hidden="true">máx</span>
                             </div>
                         </div>
-
-                        <button id="saveSetpoints" class="btn-submit" style="width: 100%; padding: 14px;">ATUALIZAR
-                            PARÂMETROS</button>
-                    </div>
-                </div>
-
-                <!-- Right Column -->
-                <div class="control-column">
-                    <!-- Modo de Operação -->
-                    <div class="card card-compact">
-                        <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 16px; display: flex; align-items: center; gap: 8px;">
-                            <span class="material-symbols-outlined" style="font-size: 20px;">settings_suggest</span>
-                            Modo de Operação
-                        </h3>
-                        <div class="segmented-control" id="modo-control">
-                            <button id="btn-manual" class="active" onclick="alterarModo('MANUAL')">MANUAL</button>
-                            <button id="btn-auto" onclick="alterarModo('AUTOMATICO')">AUTOMÁTICO</button>
-                        </div>
-                        <p id="modo-desc" style="font-size: 0.75rem; color: var(--text-variant); margin-top: 12px; line-height: 1.5;">
-                            Controle manual dos atuadores via painel abaixo.
-                        </p>
+                        <p class="campo-ajuda" id="msg-ph" data-ajuda="O sistema dosa ácido ou base para manter o pH nesta faixa.">O sistema dosa ácido ou base para manter o pH nesta faixa.</p>
                     </div>
 
-                    <div class="card card-compact" style="background: #f8fafc;">
-                        <div class="controles-cabecalho">
-                            <h3 style="font-size: 1.1rem; font-weight: 800; color: var(--primary); margin-bottom: 4px;">
-                                Controles Manuais</h3>
-                            <span id="status-dispositivo" class="status-dispositivo">Sem dados</span>
+                    <div class="campo" id="campo-ce">
+                        <label for="ce_alvo">Limite de condutividade (CE)</label>
+                        <div class="input-com-sufixo">
+                            <input id="ce_alvo" inputmode="decimal" autocomplete="off" value="2.0" aria-describedby="msg-ce">
+                            <span class="sufixo" aria-hidden="true">mS/cm</span>
                         </div>
-                        <p style="font-size: 0.8rem; color: var(--text-variant); margin-bottom: 24px;" id="manual-subtitle">Acionamento
-                            direto de hardware (Apenas Modo Manual)</p>
-
-                        <div class="grid-cards device-grid">
-                            <!-- Device 1 -->
-                            <div class="device-card">
-                                <div class="device-info">
-                                    <div class="device-icon">
-                                        <span class="material-symbols-outlined">arrow_upward</span>
-                                    </div>
-                                    <div class="device-details">
-                                        <h4>Dosadora pH+</h4>
-                                        <p>INATIVO</p>
-                                    </div>
-                                </div>
-                                <div class="switch" data-rele="bomba_ph_up"></div>
-                            </div>
-
-                            <!-- Device 2 -->
-                            <div class="device-card">
-                                <div class="device-info">
-                                    <div class="device-icon">
-                                        <span class="material-symbols-outlined">arrow_downward</span>
-                                    </div>
-                                    <div class="device-details">
-                                        <h4>Dosadora pH-</h4>
-                                        <p>INATIVO</p>
-                                    </div>
-                                </div>
-                                <div class="switch" data-rele="bomba_ph_down"></div>
-                            </div>
-
-                            <!-- Device 3 -->
-                            <div class="device-card">
-                                <div class="device-info">
-                                    <div class="device-icon">
-                                        <span class="material-symbols-outlined">mode_fan</span>
-                                    </div>
-                                    <div class="device-details">
-                                        <h4>Motobomba</h4>
-                                        <p>INATIVO</p>
-                                    </div>
-                                </div>
-                                <div class="switch" data-rele="motobomba"></div>
-                            </div>
-
-                            <!-- Device 4 -->
-                            <div class="device-card">
-                                <div class="device-info">
-                                    <div class="device-icon">
-                                        <span class="material-symbols-outlined">valve</span>
-                                    </div>
-                                    <div class="device-details">
-                                        <h4>Válvula Solenoide</h4>
-                                        <p>INATIVO</p>
-                                    </div>
-                                </div>
-                                <div class="switch" data-rele="valvula"></div>
-                            </div>
-                        </div>
+                        <p class="campo-ajuda" id="msg-ce" data-ajuda="Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.">Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.</p>
                     </div>
 
-                </div>
-            </div>
-        </main>
-    </div>
+                    <div class="campo" id="campo-intervalo">
+                        <label for="intervalo_bomba">Intervalo da motobomba</label>
+                        <div class="input-com-sufixo">
+                            <input id="intervalo_bomba" type="number" inputmode="numeric" min="1" max="1440" step="1" value="15" aria-describedby="msg-intervalo">
+                            <span class="sufixo" aria-hidden="true">min</span>
+                        </div>
+                        <p class="campo-ajuda" id="msg-intervalo" data-ajuda="Usado no modo automático: a motobomba liga e desliga neste ciclo.">Usado no modo automático: a motobomba liga e desliga neste ciclo.</p>
+                    </div>
+
+                    <button id="saveSetpoints" type="submit" class="btn btn-primario btn-bloco">Salvar setpoints</button>
+                </form>
+            </section>
+        </div>
+    </main>
 
     <script>
+        const ROTULOS_ESTADO = {
+            valvula: ['Fechada', 'Aberta'],
+            padrao: ['Desligada', 'Ligada'],
+        };
+
         // ==========================================
         // MODO DE OPERAÇÃO
         // ==========================================
         function aplicarEstadoModo(modo) {
             const isAuto = modo === 'AUTOMATICO';
-            document.getElementById('btn-manual').classList.toggle('active', !isAuto);
-            document.getElementById('btn-auto').classList.toggle('active', isAuto);
+            document.querySelectorAll('#modo-control [role="radio"]').forEach(botao => {
+                const marcado = botao.dataset.modo === modo;
+                botao.setAttribute('aria-checked', String(marcado));
+                botao.tabIndex = marcado ? 0 : -1;
+            });
             document.getElementById('modo-desc').textContent = isAuto
-                ? 'Motobomba cicla a cada intervalo configurado. Válvula abre/fecha pelo sensor de nível.'
-                : 'Controle manual dos atuadores via painel abaixo.';
-
-            const deviceGrid = document.querySelector('.device-grid');
-            if (deviceGrid) {
-                deviceGrid.style.opacity = isAuto ? '0.75' : '1';
-                deviceGrid.style.pointerEvents = isAuto ? 'none' : '';
-            }
-            document.getElementById('manual-subtitle').textContent = isAuto
-                ? 'Monitorando em tempo real — atuadores controlados automaticamente'
-                : 'Acionamento direto de hardware (Apenas Modo Manual)';
+                ? 'A motobomba cicla no intervalo configurado e a válvula abre ou fecha pelo sensor de nível.'
+                : 'Você liga e desliga cada atuador abaixo.';
+            document.getElementById('aviso-automatico').hidden = !isAuto;
+            document.querySelectorAll('.switch').forEach(sw => { sw.disabled = isAuto; });
         }
 
         // ==========================================
@@ -213,24 +176,43 @@
         const TEMPO_MAX_PENDENTE_MS = 6000;
         let modoConfigurado = null;
 
+        function textoEstado(nomeRele, ligado) {
+            const [desligado, ligadoTxt] = ROTULOS_ESTADO[nomeRele] || ROTULOS_ESTADO.padrao;
+            return ligado ? ligadoTxt : desligado;
+        }
+
+        function marcarPendente(sw, pendente) {
+            const estado = sw.closest('.atuador').querySelector('.atuador-estado');
+            if (pendente) {
+                sw.setAttribute('aria-busy', 'true');
+                estado.textContent = 'Aguardando a placa…';
+            } else {
+                sw.removeAttribute('aria-busy');
+                estado.textContent = textoEstado(sw.dataset.rele, sw.getAttribute('aria-checked') === 'true');
+            }
+        }
+
         function aplicarEstadoReles(reles) {
             document.querySelectorAll('.switch').forEach(sw => {
-                const ligado = Boolean(reles[sw.getAttribute('data-rele')]);
-                sw.classList.toggle('active', ligado);
-                sw.classList.remove('pendente');
-                const deviceCard = sw.parentElement;
-                const details = deviceCard.querySelector('.device-details p');
-                const icon = deviceCard.querySelector('.device-icon');
-                if (details) { details.textContent = ligado ? 'ATIVO' : 'INATIVO'; details.classList.toggle('active', ligado); }
-                if (icon) icon.classList.toggle('active', ligado);
+                const ligado = Boolean(reles[sw.dataset.rele]);
+                sw.setAttribute('aria-checked', String(ligado));
+                sw.closest('.atuador').classList.toggle('ligado', ligado);
+                marcarPendente(sw, false);
             });
         }
 
         function aplicarStatusDispositivo(online) {
-            const badge = document.getElementById('status-dispositivo');
-            badge.classList.toggle('online', online === true);
-            badge.classList.toggle('offline', online === false);
-            badge.textContent = online === true ? 'Online' : online === false ? 'Offline' : 'Sem dados';
+            const chip = document.getElementById('status-dispositivo');
+            if (online === true) {
+                chip.className = 'chip chip-ok';
+                chip.innerHTML = '<span class="ponto-vivo" aria-hidden="true"></span>Placa online';
+            } else if (online === false) {
+                chip.className = 'chip chip-perigo';
+                chip.innerHTML = icone('erro', 'icon-sm') + 'Placa offline';
+            } else {
+                chip.className = 'chip chip-neutro';
+                chip.textContent = 'Placa sem status';
+            }
         }
 
         async function atualizarEstado() {
@@ -257,6 +239,8 @@
 
         async function alterarModo(modo) {
             const deviceId = obterDeviceId();
+            const botoes = document.querySelectorAll('#modo-control button');
+            botoes.forEach(b => { b.disabled = true; });
             try {
                 const resposta = await apiFetch(`/api/devices/${deviceId}/modo_operacao`, {
                     method: 'POST',
@@ -268,12 +252,15 @@
                     modoConfigurado = modo;
                     aplicarEstadoModo(modo);
                     atualizarEstadoEmBreve();
+                    toast(modo === 'AUTOMATICO' ? 'Modo automático ativado' : 'Modo manual ativado');
                 } else {
-                    alert(dados.detail || 'Falha ao alterar modo');
+                    toast(mensagemDeErro(dados, 'Não foi possível alterar o modo. Tente de novo.'), 'erro');
                 }
             } catch (e) {
                 console.error('Erro ao alterar modo:', e);
-                alert('Erro de conexão ao alterar modo');
+                toast('Sem conexão com o servidor. O modo não foi alterado.', 'erro');
+            } finally {
+                botoes.forEach(b => { b.disabled = false; });
             }
         }
 
@@ -294,116 +281,147 @@
             }
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const token = obterToken();
+        async function aoClicarInterruptor(sw) {
+            if (sw.disabled || sw.getAttribute('aria-busy') === 'true') return;
+            const nomeRele = sw.dataset.rele;
+            const novoEstado = sw.getAttribute('aria-checked') !== 'true';
             const deviceId = obterDeviceId();
-            if (!token || !deviceId) {
-                window.location.href = '/tela_login.html';
+
+            // Não troca o interruptor aqui: espera a placa confirmar
+            // via /estado (atualizarEstado tira o "pendente").
+            marcarPendente(sw, true);
+            setTimeout(() => { if (sw.getAttribute('aria-busy') === 'true') marcarPendente(sw, false); }, TEMPO_MAX_PENDENTE_MS);
+            try {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/comando`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ rele: nomeRele, acao: novoEstado ? 'ligar' : 'desligar' }),
+                });
+                const dados = await resposta.json().catch(() => ({}));
+
+                if (resposta.ok && dados.sucesso) {
+                    atualizarEstadoEmBreve();
+                } else {
+                    marcarPendente(sw, false);
+                    toast(mensagemDeErro(dados, 'A placa não aceitou o comando. Tente de novo.'), 'erro');
+                }
+            } catch (e) {
+                marcarPendente(sw, false);
+                console.error('Erro ao controlar relé:', e);
+                toast('Sem conexão com o servidor. O comando não foi enviado.', 'erro');
+            }
+        }
+
+        // ==========================================
+        // SETPOINTS: VALIDAÇÃO E ENVIO
+        // ==========================================
+        const lerDecimal = id => parseFloat(document.getElementById(id).value.replace(',', '.'));
+
+        function marcarCampo(idCampo, idMensagem, erro, inputs) {
+            const campo = document.getElementById(idCampo);
+            const mensagem = document.getElementById(idMensagem);
+            campo.classList.toggle('invalido', Boolean(erro));
+            inputs.forEach(id => document.getElementById(id).setAttribute('aria-invalid', String(Boolean(erro))));
+            mensagem.className = erro ? 'campo-erro' : 'campo-ajuda';
+            mensagem.textContent = erro || mensagem.dataset.ajuda;
+            return !erro;
+        }
+
+        function validarPh() {
+            const min = lerDecimal('ph_min');
+            const max = lerDecimal('ph_max');
+            let erro = '';
+            if (Number.isNaN(min) || Number.isNaN(max)) erro = 'Preencha o pH mínimo e o máximo.';
+            else if (min < 0 || max > 14) erro = 'O pH vai de 0 a 14.';
+            else if (min >= max) erro = 'O mínimo precisa ser menor que o máximo.';
+            return marcarCampo('campo-ph', 'msg-ph', erro, ['ph_min', 'ph_max']);
+        }
+
+        function validarCe() {
+            const ce = lerDecimal('ce_alvo');
+            const erro = Number.isNaN(ce) || ce <= 0 || ce > 10 ? 'Informe um valor entre 0,1 e 10 mS/cm.' : '';
+            return marcarCampo('campo-ce', 'msg-ce', erro, ['ce_alvo']);
+        }
+
+        function validarIntervalo() {
+            const valor = Number(document.getElementById('intervalo_bomba').value);
+            const erro = !Number.isInteger(valor) || valor < 1 || valor > 1440 ? 'Use um número inteiro de 1 a 1440 minutos.' : '';
+            return marcarCampo('campo-intervalo', 'msg-intervalo', erro, ['intervalo_bomba']);
+        }
+
+        async function salvarSetpoints(evento) {
+            evento.preventDefault();
+            const validos = [validarPh(), validarCe(), validarIntervalo()];
+            if (validos.includes(false)) {
+                document.querySelector('#form-setpoints [aria-invalid="true"]')?.focus();
                 return;
             }
+
+            const deviceId = obterDeviceId();
+            const corpo = {
+                ph_min: lerDecimal('ph_min'),
+                ph_max: lerDecimal('ph_max'),
+                ce_alvo: lerDecimal('ce_alvo'),
+                intervalo_bomba: parseInt(document.getElementById('intervalo_bomba').value, 10),
+            };
+
+            await comCarregamento(document.getElementById('saveSetpoints'), 'Salvando…', async () => {
+                try {
+                    const resposta = await apiFetch(`/api/devices/${deviceId}/setpoints`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(corpo),
+                    });
+                    const dados = await resposta.json().catch(() => ({}));
+                    if (resposta.ok && dados.sucesso) {
+                        toast('Setpoints enviados à placa');
+                    } else {
+                        toast(mensagemDeErro(dados, 'Não foi possível salvar os setpoints.'), 'erro');
+                    }
+                } catch (e) {
+                    console.error('Erro ao salvar setpoints', e);
+                    toast('Sem conexão com o servidor. Os setpoints não foram salvos.', 'erro');
+                }
+            });
+        }
+
+        // ==========================================
+        // INICIALIZAÇÃO
+        // ==========================================
+        (async () => {
+            const deviceId = await garantirDispositivo();
+            if (!deviceId) return;
 
             carregarConfiguracaoAtual();
             atualizarEstado();
             setInterval(atualizarEstado, INTERVALO_ESTADO_MS);
 
             document.querySelectorAll('.switch').forEach(sw => {
-                sw.addEventListener('click', async () => {
-                    const nomeRele = sw.getAttribute('data-rele');
-                    const novoEstado = !sw.classList.contains('active');
-                    const deviceId = obterDeviceId();
+                sw.addEventListener('click', () => aoClicarInterruptor(sw));
+            });
 
-                    // Não troca o interruptor aqui: espera a placa confirmar
-                    // via /estado (atualizarEstado tira o "pendente").
-                    sw.classList.add('pendente');
-                    setTimeout(() => sw.classList.remove('pendente'), TEMPO_MAX_PENDENTE_MS);
-                    try {
-                        const resposta = await apiFetch(`/api/devices/${deviceId}/comando`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ rele: nomeRele, acao: novoEstado ? 'ligar' : 'desligar' }),
-                        });
-                        const dados = await resposta.json().catch(() => ({}));
-
-                        if (resposta.ok && dados.sucesso) {
-                            atualizarEstadoEmBreve();
-                        } else {
-                            sw.classList.remove('pendente');
-                            alert(dados.detail || 'Falha ao controlar relé');
-                        }
-                    } catch (e) {
-                        sw.classList.remove('pendente');
-                        console.error('Erro ao controlar relé:', e);
-                        alert('Erro de conexão ao controlar relé');
-                    }
+            const botoesModo = [...document.querySelectorAll('#modo-control [role="radio"]')];
+            botoesModo.forEach(botao => {
+                botao.addEventListener('click', () => {
+                    if (botao.getAttribute('aria-checked') !== 'true') alterarModo(botao.dataset.modo);
+                });
+                // Setas alternam entre as opções (padrão de radiogroup)
+                botao.addEventListener('keydown', e => {
+                    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                    e.preventDefault();
+                    const outro = botoesModo.find(b => b !== botao);
+                    outro.focus();
+                    alterarModo(outro.dataset.modo);
                 });
             });
-        });
 
-        // ==========================================
-        // SALVAR SETPOINTS
-        // ==========================================
-        async function salvarSetpoints() {
-            const deviceId = obterDeviceId();
-            const ph_min = parseFloat(document.getElementById('ph_min').value.replace(',', '.'));
-            const ph_max = parseFloat(document.getElementById('ph_max').value.replace(',', '.'));
-            const ce_alvo = parseFloat(document.getElementById('ce_alvo').value.replace(',', '.'));
-            const intervalo_bomba = parseInt(document.getElementById('intervalo_bomba').value, 10);
-
-            try {
-                const resposta = await apiFetch(`/api/devices/${deviceId}/setpoints`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ ph_min, ph_max, ce_alvo, intervalo_bomba }),
-                });
-                const dados = await resposta.json().catch(() => ({}));
-                if (resposta.ok && dados.sucesso) {
-                    alert('Setpoints enviados ao dispositivo.');
-                } else {
-                    alert(dados.detail || 'Falha ao atualizar setpoints');
-                }
-            } catch (e) {
-                console.error('Erro ao salvar setpoints', e);
-                alert('Erro de conexão ao salvar setpoints');
-            }
-        }
-
-        document.getElementById('saveSetpoints').addEventListener('click', salvarSetpoints);
-
-        // ==========================================
-        // GERENCIAMENTO DE LOGOUT
-        // ==========================================
-        const handleLogout = () => {
-            limparSessao();
-            window.location.href = '/tela_login.html';
-        };
-
-        const logoutBtn = document.getElementById('logout-btn');
-        const logoutBtnMobile = document.getElementById('logout-btn-mobile');
-        if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
-        if (logoutBtnMobile) logoutBtnMobile.addEventListener('click', handleLogout);
+            document.getElementById('form-setpoints').addEventListener('submit', salvarSetpoints);
+            document.getElementById('ph_min').addEventListener('blur', validarPh);
+            document.getElementById('ph_max').addEventListener('blur', validarPh);
+            document.getElementById('ce_alvo').addEventListener('blur', validarCe);
+            document.getElementById('intervalo_bomba').addEventListener('blur', validarIntervalo);
+        })();
     </script>
-    <!-- Mobile Nav Bar -->
-    <nav class="mobile-nav">
-        <a href="painel_principal.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">dashboard</span>
-            <span>Início</span>
-        </a>
-        <a href="painel_controle.html" class="mobile-nav-item active">
-            <span class="material-symbols-outlined">tune</span>
-            <span>Controle</span>
-        </a>
-        <a href="historico.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">history</span>
-            <span>Histórico</span>
-        </a>
-        <a href="painel_perfil.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">person</span>
-            <span>Perfil</span>
-        </a>
-        <a href="#" class="mobile-nav-item" id="logout-btn-mobile">
-            <span class="material-symbols-outlined">logout</span>
-            <span>Sair</span>
-        </a>
-    </nav>
+</body>
 
 </html>

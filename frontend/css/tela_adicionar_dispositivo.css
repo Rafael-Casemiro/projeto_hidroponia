@@ -1,5 +1,101 @@
-        body { font-family: sans-serif; max-width: 480px; margin: 60px auto; padding: 0 16px; }
-        input { width: 100%; padding: 10px; margin-bottom: 12px; box-sizing: border-box; }
-        button { padding: 10px 20px; cursor: pointer; }
-        #resultado { display: none; background: #fef3c7; border: 1px solid #f59e0b; padding: 16px; border-radius: 8px; margin-top: 16px; }
-        code { display: block; background: #1f2937; color: #f9fafb; padding: 8px; border-radius: 4px; margin: 6px 0; word-break: break-all; }
+/* --- Adicionar dispositivo --- */
+.etapas {
+     list-style: none;
+     margin: 0;
+     padding: 0;
+     display: flex;
+     gap: var(--sp-4);
+     flex-wrap: wrap;
+     font-size: var(--fs-14);
+     color: var(--muted);
+}
+
+.etapas li {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-2);
+}
+
+.etapas li span {
+     width: 24px;
+     height: 24px;
+     border-radius: 50%;
+     display: grid;
+     place-items: center;
+     font-size: var(--fs-12);
+     font-weight: 600;
+     background: var(--surface-2);
+}
+
+.etapas li[aria-current="step"] {
+     color: var(--brand);
+     font-weight: 600;
+}
+
+.etapas li[aria-current="step"] span {
+     background: var(--brand);
+     color: var(--on-brand);
+}
+
+.passo-cabecalho {
+     margin-bottom: var(--sp-5);
+}
+
+.passo-cabecalho h1:focus {
+     outline: none;
+}
+
+.credenciais {
+     display: grid;
+     gap: var(--sp-5);
+}
+
+.credencial {
+     display: grid;
+     gap: 6px;
+}
+
+.credencial .campo-rotulo {
+     font-family: var(--font-data);
+}
+
+.credencial-valor {
+     display: flex;
+     gap: var(--sp-2);
+     align-items: stretch;
+}
+
+.credencial-valor code {
+     flex: 1;
+     min-width: 0;
+     display: flex;
+     align-items: center;
+     padding: var(--sp-2) var(--sp-3);
+     border-radius: var(--r-sm);
+     background: var(--surface-2);
+     border: 1px solid var(--border);
+     font: var(--fs-14) var(--font-data);
+     overflow-wrap: anywhere;
+     user-select: all;
+}
+
+.instrucoes {
+     margin: 0;
+     padding-left: var(--sp-5);
+     display: grid;
+     gap: var(--sp-2);
+     color: var(--muted);
+     font-size: var(--fs-14);
+}
+
+.instrucoes code {
+     font-family: var(--font-data);
+     color: var(--text);
+     font-size: var(--fs-13);
+}
+
+@media (max-width: 479px) {
+     .credencial-valor {
+          flex-direction: column;
+     }
+}

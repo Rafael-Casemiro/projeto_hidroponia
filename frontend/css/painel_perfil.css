@@ -1,49 +1,173 @@
-@media (max-width:768px) {
-     .top-bar {
-          display: none;
-     }
-
-     .mobile-nav {
-          display: flex;
-     }
-
-     .main-content {
-          margin-top: 10px;
-          padding: 12px;
-          padding-bottom: 80px;
-          width: 100%;
-          overflow-x: hidden;
-     }
+/* --- Perfil --- */
+.perfil-grid {
+     display: grid;
+     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+     gap: var(--sp-6);
+     align-items: start;
 }
 
-.card-compact {
-    min-height: auto !important;
+.perfil-lateral {
+     display: grid;
+     gap: var(--sp-6);
 }
 
-/* --- Perfil / Membros --- */
-.member-row {
+.dados-conta {
+     margin: 0;
+     display: grid;
+     gap: var(--sp-4);
+}
+
+.dados-conta dt {
+     font-size: var(--fs-13);
+     color: var(--muted);
+}
+
+.dados-conta dd {
+     margin: 0;
+     font-weight: 600;
+     overflow-wrap: anywhere;
+}
+
+.lista-dispositivos {
+     display: grid;
+     gap: var(--sp-3);
+}
+
+.dispositivo {
+     border: 1px solid var(--border);
+     border-radius: var(--r-md);
+     padding: var(--sp-4);
+     display: grid;
+     gap: var(--sp-3);
+}
+
+.dispositivo.em-uso {
+     border-color: color-mix(in srgb, var(--brand) 50%, var(--border));
+}
+
+.dispositivo-topo {
+     display: flex;
+     justify-content: space-between;
+     align-items: flex-start;
+     gap: var(--sp-3);
+     flex-wrap: wrap;
+}
+
+.dispositivo-info {
+     min-width: 0;
+}
+
+.dispositivo-info h3 {
+     font-size: var(--fs-16);
+     font-weight: 600;
+}
+
+.dispositivo-id {
+     font-size: var(--fs-13);
+     color: var(--muted);
+     overflow-wrap: anywhere;
+}
+
+.dispositivo-chips,
+.dispositivo-acoes {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-2);
+     flex-wrap: wrap;
+}
+
+.toggle-membros .chevron {
+     transition: transform var(--dur) var(--ease);
+}
+
+.toggle-membros[aria-expanded="true"] .chevron {
+     transform: rotate(180deg);
+}
+
+.membros {
+     border-top: 1px solid var(--border);
+     padding-top: var(--sp-3);
+     display: grid;
+     gap: var(--sp-4);
+}
+
+.membros .texto-secundario {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-2);
+     font-size: var(--fs-14);
+}
+
+.lista-membros {
+     list-style: none;
+     margin: 0;
+     padding: 0;
+}
+
+.membro {
      display: flex;
      justify-content: space-between;
      align-items: center;
-     padding: 10px 0;
-     border-bottom: 1px solid #f1f5f9;
-     gap: 12px;
+     gap: var(--sp-3);
+     padding: var(--sp-2) 0;
+     border-bottom: 1px solid var(--border);
 }
 
-.member-row:last-of-type {
-     border-bottom: none;
+.membro:last-child {
+     border-bottom: 0;
+}
+
+.membro-info {
+     min-width: 0;
+}
+
+.membro-nome {
+     font-weight: 600;
+     font-size: var(--fs-15);
+}
+
+.membro-email {
+     font-size: var(--fs-13);
+     color: var(--muted);
+     overflow-wrap: anywhere;
+}
+
+.membro-acoes {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-2);
 }
 
 .remover-membro {
-     background: none;
-     border: none;
-     cursor: pointer;
-     display: flex;
-     align-items: center;
-     padding: 4px;
-     border-radius: 4px;
+     color: var(--danger);
 }
 
 .remover-membro:hover {
-     background: #fef2f2;
+     background: var(--danger-soft);
+}
+
+.convite-linha {
+     display: flex;
+     gap: var(--sp-2);
+}
+
+.convite-linha .input {
+     flex: 1;
+     min-width: 0;
+}
+
+@media (max-width: 1023px) {
+     .perfil-grid {
+          grid-template-columns: 1fr;
+     }
+
+     .perfil-lateral {
+          order: 2;
+     }
+}
+
+@media (max-width: 479px) {
+     .convite-linha {
+          flex-direction: column;
+     }
 }

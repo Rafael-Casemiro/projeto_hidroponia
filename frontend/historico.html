@@ -1,190 +1,202 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-exige-sessao>
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HydroPrecision - Histórico de Dados</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0F766E">
+    <title>Histórico · HydroPrecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/componentes.css">
+    <link rel="stylesheet" href="css/shell.css">
     <link rel="stylesheet" href="css/historico.css">
     <script src="config.js"></script>
     <script src="api.js"></script>
+    <script src="ui.js"></script>
 </head>
 
-<body>
-    <header class="top-bar">
-        <a href="#" class="brand">HydroPrecision</a>
-        <nav>
-            <a href="painel_principal.html">Monitoramento</a>
-            <a href="painel_controle.html">Controle</a>
-            <a href="historico.html" class="active">Histórico</a>
-            <a href="painel_perfil.html">Perfil</a>
-        </nav>
-        <div class="actions">
-            <button class="logout-btn-nav" id="logout-btn" title="Sair">
-                <span class="material-symbols-outlined">logout</span>
+<body data-pagina="historico">
+    <main id="conteudo" class="conteudo" tabindex="-1">
+        <div class="titulo-pagina">
+            <div>
+                <h1>Histórico de leituras</h1>
+                <p class="subtitulo">Registros dos sensores, comparados com os setpoints atuais do dispositivo.</p>
+            </div>
+            <button type="button" class="btn btn-secundario" id="btn-exportar" disabled>
+                <svg class="icon" aria-hidden="true"><use href="#i-baixar"/></svg>Exportar CSV
             </button>
         </div>
-    </header>
 
-    <div class="app-layout">
-        <main class="main-content">
-            <div
-                style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 32px; flex-wrap: wrap; gap: 16px;">
-                <div>
-                    <h1 style="font-size: 2.2rem; font-weight: 900; color: var(--primary);">Histórico de Leituras</h1>
-                    <p style="font-size: 0.95rem; color: var(--text-variant); max-width: 600px; margin-top: 8px;">
-                        Acesse e exporte os registros completos dos sensores do sistema hidropônico.
-                    </p>
+        <section class="card historico-card" aria-labelledby="texto-contagem">
+            <div class="historico-barra">
+                <div class="historico-filtro">
+                    <label for="limite" class="campo-rotulo">Mostrar</label>
+                    <select id="limite" class="select">
+                        <option value="50" selected>Últimas 50</option>
+                        <option value="100">Últimas 100</option>
+                        <option value="200">Últimas 200</option>
+                        <option value="500">Últimas 500</option>
+                    </select>
                 </div>
-                <div>
-                    <button class="btn-download" onclick="baixarCSV()">
-                        <span class="material-symbols-outlined" style="font-size: 20px;">download</span>
-                        EXPORTAR DADOS (CSV)
-                    </button>
-                </div>
+                <p id="texto-contagem" class="texto-secundario" role="status">Carregando leituras…</p>
+                <button type="button" class="btn btn-ghost" id="btn-atualizar">
+                    <svg class="icon" aria-hidden="true"><use href="#i-atualizar"/></svg>Atualizar
+                </button>
             </div>
 
-            <div class="card" style="padding: 0; overflow-x: auto;">
-                <table class="data-table" id="tabela-historico">
-                    <thead style="background: #f8fafc;">
+            <div class="tabela-wrap">
+                <table class="tabela tabela-historico" id="tabela-historico">
+                    <caption class="sr-only">Leituras dos sensores, da mais recente para a mais antiga</caption>
+                    <thead>
                         <tr>
-                            <th>DATA E HORA</th>
-                            <th>NÍVEL DE pH</th>
-                            <th>CONDUTIVIDADE (CE)</th>
-                            <th>TEMP. ÁGUA</th>
-                            <th>NÍVEL DA ÁGUA</th>
+                            <th scope="col">Data e hora</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">pH</th>
+                            <th scope="col">Condutividade</th>
+                            <th scope="col">TDS</th>
+                            <th scope="col">Temperatura</th>
+                            <th scope="col">Reservatório</th>
                         </tr>
                     </thead>
-                    <tbody id="corpo-tabela">
-                        <!-- Os dados serão inseridos via JavaScript -->
-                    </tbody>
+                    <tbody id="corpo-tabela"></tbody>
                 </table>
-
-                <div
-                    style="padding: 16px 24px; border-top: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: white; font-size: 0.8rem; font-weight: 600; color: var(--text-variant);">
-                    <span id="texto-contagem">Carregando dados...</span>
-                    <span style="color: var(--primary); cursor: pointer;" onclick="carregarHistorico()">Atualizar
-                        histórico</span>
-                </div>
             </div>
-        </main>
-    </div>
+            <div id="historico-vazio" class="vazio" hidden></div>
+        </section>
+    </main>
 
     <script>
+        let config = { ...PADRAO_SETPOINTS };
+        let leiturasAtuais = [];
+        const ORDEM_GRAVIDADE = { neutro: 0, ok: 1, atencao: 2, perigo: 3 };
+
+        function celulaValor(rotulo, valor, casas, unidade, status) {
+            const marcado = status && (status.nivel === 'atencao' || status.nivel === 'perigo');
+            const classe = marcado ? ` class="num valor-${status.nivel}"` : ' class="num"';
+            const marcador = marcado
+                ? `${icone(status.nivel === 'perigo' ? 'erro' : 'alerta', 'icon-sm')}<span class="sr-only"> (${status.rotulo.toLowerCase()})</span>`
+                : '';
+            const sufixo = unidade && valor !== null && valor !== undefined ? ` <span class="unidade">${unidade}</span>` : '';
+            return `<td data-rotulo="${rotulo}"${classe}>${marcador}${formatarNumero(valor, casas)}${sufixo}</td>`;
+        }
+
+        function linhaLeitura(leitura) {
+            const status = {
+                ph: classificarLeitura('ph', leitura.ph, config),
+                ce: classificarLeitura('ce', leitura.ce, config),
+                temperatura: classificarLeitura('temperatura', leitura.temperatura, config),
+                nivel: classificarLeitura('nivel', leitura.nivel),
+            };
+            const pior = Object.values(status).reduce((a, b) => ORDEM_GRAVIDADE[b.nivel] > ORDEM_GRAVIDADE[a.nivel] ? b : a);
+            const geral = pior.nivel === 'perigo' ? { nivel: 'perigo', rotulo: 'Fora da faixa' }
+                : pior.nivel === 'atencao' ? { nivel: 'atencao', rotulo: 'Atenção' }
+                : { nivel: 'ok', rotulo: 'Normal' };
+
+            return `
+                <tr class="linha-${geral.nivel}">
+                    <th scope="row" data-rotulo="Data e hora" class="num">${formatarDataHora(lerDataApi(leitura.timestamp))}</th>
+                    <td data-rotulo="Status">${chipStatus(geral)}</td>
+                    ${celulaValor('pH', leitura.ph, 2, '', status.ph)}
+                    ${celulaValor('Condutividade', leitura.ce, 2, 'mS/cm', status.ce)}
+                    ${celulaValor('TDS', leitura.tds, 0, 'ppm', null)}
+                    ${celulaValor('Temperatura', leitura.temperatura, 1, '°C', status.temperatura)}
+                    <td data-rotulo="Reservatório">${escaparHtml(status.nivel.rotulo)}</td>
+                </tr>`;
+        }
+
+        function mostrarCarregando() {
+            const linhaEsqueleto = '<tr aria-hidden="true">' + Array.from({ length: 7 }, () => '<td><span class="skeleton" style="height:16px;width:80%"></span></td>').join('') + '</tr>';
+            document.getElementById('corpo-tabela').innerHTML = linhaEsqueleto.repeat(6);
+        }
+
+        function mostrarVazio(titulo, detalhe, comErro) {
+            const vazio = document.getElementById('historico-vazio');
+            vazio.innerHTML = `${icone(comErro ? 'alerta' : 'historico')}<strong></strong><p></p>`;
+            vazio.querySelector('strong').textContent = titulo;
+            vazio.querySelector('p').textContent = detalhe;
+            vazio.hidden = false;
+            document.querySelector('.tabela-wrap').hidden = true;
+        }
+
+        async function carregarConfiguracao(deviceId) {
+            try {
+                const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
+                if (resposta.ok) config = await resposta.json();
+            } catch (e) {
+                console.warn('Falha ao obter setpoints:', e);
+            }
+        }
+
         async function carregarHistorico() {
             const corpoTabela = document.getElementById('corpo-tabela');
             const textoContagem = document.getElementById('texto-contagem');
+            const limite = document.getElementById('limite').value;
 
             try {
                 const deviceId = obterDeviceId();
-                const resposta = await apiFetch(`/api/devices/${deviceId}/leituras?limite=50`);
-
+                const resposta = await apiFetch(`/api/devices/${deviceId}/leituras?limite=${limite}`);
                 if (!resposta.ok) throw new Error('Erro na requisição: HTTP ' + resposta.status);
 
-                const leituras = await resposta.json();
-                corpoTabela.innerHTML = '';
+                leiturasAtuais = await resposta.json();
+                document.getElementById('btn-exportar').disabled = leiturasAtuais.length === 0;
 
-                leituras.forEach(leitura => {
-                    const tr = document.createElement('tr');
-                    const dataFormatada = new Date(leitura.timestamp).toLocaleString('pt-BR');
-                    const ph = leitura.ph ?? 0;
-                    const ce = leitura.ce ?? 0;
-                    const temperatura = leitura.temperatura ?? 0;
-                    const phEstilo = (ph < 5.5 || ph > 6.5) ? 'style="color: #ef4444; font-weight: bold;"' : '';
+                if (leiturasAtuais.length === 0) {
+                    textoContagem.textContent = 'Nenhuma leitura registrada';
+                    mostrarVazio('Nenhuma leitura ainda', 'Quando a placa enviar dados, eles aparecem aqui. A placa envia uma leitura por minuto.');
+                    return;
+                }
 
-                    tr.innerHTML = `
-                        <td style="font-weight: 700; color: var(--text);">${dataFormatada}</td>
-                        <td ${phEstilo}>${ph.toFixed(2)}</td>
-                        <td>${ce.toFixed(2)} <span style="font-size: 0.7rem; color: var(--outline);">mS/cm</span></td>
-                        <td>${temperatura.toFixed(1)} °C</td>
-                        <td style="font-weight: 800; color: var(--primary);"></td>
-                    `;
-                    tr.querySelector('td:last-child').textContent = leitura.nivel ?? '—';
-                    corpoTabela.appendChild(tr);
-                });
-
-                textoContagem.textContent = `Mostrando as últimas ${leituras.length} leituras`;
+                document.getElementById('historico-vazio').hidden = true;
+                document.querySelector('.tabela-wrap').hidden = false;
+                corpoTabela.innerHTML = leiturasAtuais.map(linhaLeitura).join('');
+                const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+                textoContagem.textContent = `${leiturasAtuais.length} leituras · atualizado às ${agora}`;
             } catch (e) {
                 console.error('Falha ao carregar histórico:', e);
-                textoContagem.textContent = 'Erro ao carregar dados do servidor.';
+                textoContagem.textContent = 'Erro ao carregar';
+                mostrarVazio('Não foi possível carregar o histórico', 'Verifique sua conexão e toque em Atualizar.', true);
             }
         }
 
-        carregarHistorico();
-        setInterval(carregarHistorico, 60000);
-
+        // CSV gerado a partir dos dados (não do texto da tabela): ponto decimal, data ISO.
         function baixarCSV() {
-            const tabela = document.getElementById('tabela-historico');
-            let csv = [];
+            const cabecalho = ['data_hora', 'ph', 'ce_mS_cm', 'tds_ppm', 'temperatura_c', 'nivel'];
+            const celula = v => (v === null || v === undefined) ? '' : `"${String(v).replace(/"/g, '""')}"`;
+            const linhas = leiturasAtuais.map(l => [
+                lerDataApi(l.timestamp)?.toISOString(), l.ph, l.ce, l.tds, l.temperatura, l.nivel,
+            ].map(celula).join(','));
+            const csvTexto = [cabecalho.join(','), ...linhas].join('\n');
 
-            // Pega as linhas da tabela
-            const linhas = tabela.querySelectorAll('tr');
-
-            for (let i = 0; i < linhas.length; i++) {
-                let linha, colunas;
-                linha = [];
-                colunas = linhas[i].querySelectorAll('td, th');
-
-                for (let j = 0; j < colunas.length; j++) {
-                    // Limpa o texto tirando quebras de linha e o texto "mS/cm" para manter o CSV limpo
-                    let texto = colunas[j].innerText.replace(/(\r\n|\n|\r)/gm, " ").trim();
-                    linha.push('"' + texto + '"');
-                }
-                csv.push(linha.join(','));
-            }
-
-            // Junta as linhas num formato de arquivo e cria o link de download
-            const csvTexto = csv.join('\n');
-            const blob = new Blob([csvTexto], { type: 'text/csv;charset=utf-8;' });
-            const link = document.createElement("a");
-
-            if (link.download !== undefined) {
-                const url = URL.createObjectURL(blob);
-                link.setAttribute("href", url);
-                link.setAttribute("download", "historico_hydroprecision.csv");
-                link.style.visibility = 'hidden';
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-            }
+            const blob = new Blob(['﻿' + csvTexto], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'historico_hydroprecision.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+            toast(`${leiturasAtuais.length} leituras exportadas`);
         }
 
-        // ==========================================
-        // GERENCIAMENTO DE LOGOUT
-        // ==========================================
-        const handleLogout = () => {
-            limparSessao();
-            window.location.href = '/tela_login.html';
-        };
+        (async () => {
+            const deviceId = await garantirDispositivo();
+            if (!deviceId) return;
+            mostrarCarregando();
+            await carregarConfiguracao(deviceId);
+            await carregarHistorico();
+            setInterval(carregarHistorico, 60000);
 
-        const logoutBtn = document.getElementById('logout-btn');
-        const logoutBtnMobile = document.getElementById('logout-btn-mobile');
-        if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
-        if (logoutBtnMobile) logoutBtnMobile.addEventListener('click', handleLogout);
+            const botaoAtualizar = document.getElementById('btn-atualizar');
+            botaoAtualizar.addEventListener('click', () => comCarregamento(botaoAtualizar, 'Atualizando…', carregarHistorico));
+            document.getElementById('limite').addEventListener('change', () => { mostrarCarregando(); carregarHistorico(); });
+            document.getElementById('btn-exportar').addEventListener('click', baixarCSV);
+        })();
     </script>
-    <!-- Mobile Nav Bar -->
-    <nav class="mobile-nav">
-        <a href="painel_principal.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">dashboard</span>
-            <span>Início</span>
-        </a>
-        <a href="painel_controle.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">tune</span>
-            <span>Controle</span>
-        </a>
-        <a href="historico.html" class="mobile-nav-item active">
-            <span class="material-symbols-outlined">history</span>
-            <span>Histórico</span>
-        </a>
-        <a href="painel_perfil.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">person</span>
-            <span>Perfil</span>
-        </a>
-        <a href="#" class="mobile-nav-item" id="logout-btn-mobile">
-            <span class="material-symbols-outlined">logout</span>
-            <span>Sair</span>
-        </a>
-    </nav>
+</body>
 
 </html>

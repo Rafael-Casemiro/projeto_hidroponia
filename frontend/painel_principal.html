@@ -1,226 +1,253 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-exige-sessao>
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HydroPrecision - Painel Principal</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0F766E">
+    <title>Monitoramento · HydroPrecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/componentes.css">
+    <link rel="stylesheet" href="css/shell.css">
     <link rel="stylesheet" href="css/painel_principal.css">
-</head>
-
-<body>
-    <!-- Top Bar -->
-    <header class="top-bar">
-        <a href="#" class="brand">HydroPrecision</a>
-        <nav>
-            <a href="painel_principal.html" class="active">Monitoramento</a>
-            <a href="painel_controle.html">Controle</a>
-            <a href="historico.html">Histórico</a>
-            <a href="painel_perfil.html">Perfil</a>
-        </nav>
-        <div class="actions">
-            <button class="logout-btn-nav" id="logout-btn" title="Sair">
-                <span class="material-symbols-outlined">logout</span>
-            </button>
-        </div>
-    </header>
-
-    <div class="app-layout">
-        <!-- Main Content -->
-        <main class="main-content">
-            <div class="page-header">
-                <h1>Painel Principal</h1>
-            </div>
-
-            <!-- Metrics Grid -->
-            <div class="dashboard-grid">
-                <!-- pH Card -->
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <span class="material-symbols-outlined">water_ph</span>
-                        </div>
-                        <div class="card-badge" id="ph-ideal-badge">IDEAL: 6.0 - 6.5</div>
-                    </div>
-                    <div>
-                        <div class="card-label">Acidez (PH)</div>
-                        <div class="card-value" id="ph-value">6.2</div>
-                    </div>
-                    <div class="card-footer">
-                        <div class="ph-range">
-                            <div class="ph-fill" style="width: 62%;"></div>
-                        </div>
-                        <div
-                            style="display: flex; justify-content: space-between; font-size: 0.65rem; font-weight: 800; margin-top: 8px; color: var(--secondary);">
-                            <span>FAIXA IDEAL</span>
-                            <span style="color: var(--outline);">0 - 14</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- CE Card -->
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <span class="material-symbols-outlined">bolt</span>
-                        </div>
-                        <div class="card-badge" id="ce-alvo-badge">MÁX: —</div>
-                    </div>
-                    <div>
-                        <div class="card-label">Condutividade Elétrica</div>
-                        <div style="display: flex; align-items: baseline; gap: 4px;">
-                            <span class="card-value" id="ce-value">2.1</span>
-                            <span style="font-size: 1rem; font-weight: 700; color: var(--text-variant);">mS/cm</span>
-                        </div>
-                        <div style="font-size: 0.85rem; font-weight: 500; color: var(--primary); margin-top: 4px; display: flex; align-items: center; gap: 4px;">
-                            <span class="material-symbols-outlined" style="font-size: 14px;">water_drop</span>
-                            TDS: <span id="tds-value" style="font-weight: 700;">1050</span> ppm
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Temperature Card -->
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <span class="material-symbols-outlined">thermostat</span>
-                        </div>
-                        <div class="card-badge" style="background: transparent; color: var(--outline);">DS18B20 SENSOR
-                        </div>
-                    </div>
-                    <div>
-                        <div class="card-label">Temperatura Água</div>
-                        <div style="display: flex; align-items: baseline; gap: 4px;">
-                            <span class="card-value" id="temp-value">24.5</span>
-                            <span style="font-size: 1rem; font-weight: 700; color: var(--text-variant);">°C</span>
-                        </div>
-                    </div>
-                    <div class="card-footer">
-                        <div class="temp-range">
-                            <div class="temp-knob" style="left: 65%;"></div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Level Card -->
-                <div class="card card-level">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <span class="material-symbols-outlined">waves</span>
-                        </div>
-                    </div>
-                    <div>
-                        <div class="card-label" style="color: var(--secondary); opacity: 0.8;">Nível do Reservatório
-                        </div>
-                        <div style="display: flex; align-items: center; gap: 12px;">
-                            <span class="card-value" id="nivel-text">OK</span>
-                            <span id="nivel-value"
-                                style="font-size: 0.7rem; font-weight: 900; background: var(--secondary); color: white; padding: 4px 8px; border-radius: 4px;">CHEIO</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-    </div>
-    </main>
-    </div>
     <script src="config.js"></script>
     <script src="api.js"></script>
+    <script src="ui.js"></script>
+</head>
+
+<body data-pagina="monitoramento">
+    <main id="conteudo" class="conteudo" tabindex="-1">
+        <div class="titulo-pagina">
+            <h1>Monitoramento</h1>
+            <div class="meta">
+                <span id="chip-conexao" class="chip chip-neutro">Verificando placa…</span>
+                <span id="ultima-leitura"></span>
+            </div>
+        </div>
+
+        <div id="resumo" class="resumo neutro" role="status">
+            <span class="spinner" aria-hidden="true"></span>
+            <div><b>Carregando leituras…</b></div>
+        </div>
+
+        <div class="metricas" id="metricas">
+            <article class="metrica" aria-hidden="true"><span class="skeleton" style="height:20px;width:45%"></span><span class="skeleton" style="height:40px;width:55%"></span><span class="skeleton" style="height:8px"></span></article>
+            <article class="metrica" aria-hidden="true"><span class="skeleton" style="height:20px;width:60%"></span><span class="skeleton" style="height:40px;width:65%"></span><span class="skeleton" style="height:8px"></span></article>
+            <article class="metrica" aria-hidden="true"><span class="skeleton" style="height:20px;width:55%"></span><span class="skeleton" style="height:40px;width:50%"></span><span class="skeleton" style="height:8px"></span></article>
+            <article class="metrica" aria-hidden="true"><span class="skeleton" style="height:20px;width:50%"></span><span class="skeleton" style="height:40px;width:35%"></span><span class="skeleton" style="height:8px;width:80%"></span></article>
+        </div>
+    </main>
+
     <script>
+        const INTERVALO_ATUALIZACAO_MS = 15000;
+        let config = { ...PADRAO_SETPOINTS };
+        let ultimaLeitura = null;
+        let online = null;
+
         // ==========================================
-        // ATUALIZAR ÚLTIMA LEITURA (VIA BACKEND NA NUVEM)
+        // DEFINIÇÃO DOS CARDS
         // ==========================================
-        async function atualizarUltimaLeitura() {
+        const METRICAS = [
+            {
+                chave: 'ph', titulo: 'pH', icone: 'gota', casas: 2, unidade: 'pH', nome: 'pH',
+                escala: () => [4, 8],
+                faixa: c => [c.ph_min, c.ph_max],
+                legenda: c => `ideal ${formatarNumero(c.ph_min, 1)}–${formatarNumero(c.ph_max, 1)}`,
+            },
+            {
+                chave: 'ce', titulo: 'Condutividade', icone: 'raio', casas: 2, unidade: 'mS/cm', nome: 'condutividade',
+                escala: c => [0, Math.max(3, c.ce_alvo * 1.5)],
+                faixa: c => [0, c.ce_alvo],
+                legenda: c => `limite ${formatarNumero(c.ce_alvo, 1)}`,
+                extra: l => `TDS: <span class="data">${formatarNumero(l.tds, 0)}</span> ppm`,
+            },
+            {
+                chave: 'temperatura', titulo: 'Temperatura', icone: 'termometro', casas: 1, unidade: '°C', nome: 'temperatura',
+                escala: () => [10, 35],
+                faixa: () => [FAIXA_TEMPERATURA.min, FAIXA_TEMPERATURA.max],
+                legenda: () => `referência ${FAIXA_TEMPERATURA.min}–${FAIXA_TEMPERATURA.max}`,
+            },
+        ];
+
+        const porcentagem = (valor, [min, max]) => Math.min(100, Math.max(0, ((valor - min) / (max - min)) * 100));
+
+        function cardMetrica(m, leitura) {
+            const valor = leitura[m.chave];
+            const status = classificarLeitura(m.chave, valor, config);
+            const escala = m.escala(config);
+            const [faixaMin, faixaMax] = m.faixa(config);
+            const inicio = porcentagem(faixaMin, escala);
+            const fim = porcentagem(faixaMax, escala);
+            const temValor = valor !== null && valor !== undefined;
+            const descricao = temValor
+                ? `${m.titulo}: ${formatarNumero(valor, m.casas)} ${m.unidade}, ${status.rotulo.toLowerCase()}. Faixa ${m.legenda(config)}.`
+                : `${m.titulo}: sem leitura.`;
+
+            return `
+                <article class="metrica metrica-${status.nivel}" aria-labelledby="t-${m.chave}">
+                    <div class="metrica-cabecalho">
+                        <h2 class="metrica-titulo" id="t-${m.chave}">${icone(m.icone)}${m.titulo}</h2>
+                        ${chipStatus(status)}
+                    </div>
+                    <p class="metrica-valor"><span class="data">${formatarNumero(valor, m.casas)}</span>${m.unidade !== 'pH' ? `<small>${m.unidade}</small>` : ''}</p>
+                    <div>
+                        <div class="medidor" role="img" aria-label="${escaparHtml(descricao)}">
+                            <div class="faixa" style="left:${inicio}%;width:${fim - inicio}%"></div>
+                            ${temValor ? `<div class="marcador" style="left:${porcentagem(valor, escala)}%"></div>` : ''}
+                        </div>
+                        <div class="medidor-escala" aria-hidden="true">
+                            <span>${formatarNumero(escala[0], 0)}</span><span>${m.legenda(config)}</span><span>${formatarNumero(escala[1], 0)}</span>
+                        </div>
+                    </div>
+                    ${m.extra ? `<p class="metrica-extra">${m.extra(leitura)}</p>` : ''}
+                </article>`;
+        }
+
+        function cardNivel(leitura) {
+            const status = classificarLeitura('nivel', leitura.nivel);
+            const textos = {
+                CHEIO: 'Boia acima do nível mínimo. Reposição desligada.',
+                VAZIO: 'Água abaixo da boia. A válvula de reposição abre no modo automático.',
+                OK: 'Placa sem sensor de nível instalado.',
+            };
+            return `
+                <article class="metrica metrica-${status.nivel}" aria-labelledby="t-nivel">
+                    <div class="metrica-cabecalho">
+                        <h2 class="metrica-titulo" id="t-nivel">${icone('ondas')}Reservatório</h2>
+                        ${chipStatus(status)}
+                    </div>
+                    <p class="metrica-valor metrica-valor-texto">${escaparHtml(status.rotulo)}</p>
+                    <p class="metrica-extra">${textos[leitura.nivel] || 'Sem leitura do sensor de nível.'}</p>
+                </article>`;
+        }
+
+        // ==========================================
+        // RESUMO E STATUS DA PLACA
+        // ==========================================
+        function descreverProblema(m, valor, status) {
+            const diferenca = formatarNumero(status.distancia, m.casas === 2 ? 2 : 1);
+            const unidade = m.unidade === 'pH' ? '' : ` ${m.unidade}`;
+            return `${m.titulo} ${diferenca}${unidade} ${status.direcao} da faixa (${m.legenda(config)})`;
+        }
+
+        function renderizarResumo() {
+            const resumo = document.getElementById('resumo');
+            const definir = (classe, iconeNome, titulo, detalhe) => {
+                resumo.className = `resumo ${classe}`;
+                resumo.innerHTML = `${icone(iconeNome)}<div><b></b>${detalhe ? '<p></p>' : ''}</div>`;
+                resumo.querySelector('b').textContent = titulo;
+                if (detalhe) resumo.querySelector('p').textContent = detalhe;
+            };
+
+            if (!ultimaLeitura) {
+                definir('neutro', 'info', 'Nenhuma leitura recebida ainda',
+                    'Assim que a placa enviar dados (a cada 60 s), eles aparecem aqui.');
+                return;
+            }
+
+            const data = lerDataApi(ultimaLeitura.timestamp);
+            if (online === false) {
+                definir('perigo', 'erro', 'Placa offline',
+                    `Os valores abaixo são da última leitura, recebida ${tempoDesde(data)}.`);
+                return;
+            }
+            if (data && Date.now() - data.getTime() > LIMITE_DADO_ANTIGO_MS) {
+                definir('atencao', 'alerta', `Sem leituras novas ${tempoDesde(data)}`,
+                    'Confira a energia e o Wi-Fi da placa. Os valores abaixo podem estar desatualizados.');
+                return;
+            }
+
+            const problemas = [];
+            METRICAS.forEach(m => {
+                const status = classificarLeitura(m.chave, ultimaLeitura[m.chave], config);
+                if (status.nivel === 'atencao' || status.nivel === 'perigo') {
+                    problemas.push({ nivel: status.nivel, texto: descreverProblema(m, ultimaLeitura[m.chave], status) });
+                }
+            });
+            if (ultimaLeitura.nivel === 'VAZIO') problemas.push({ nivel: 'perigo', texto: 'Reservatório com nível baixo' });
+
+            if (problemas.length === 0) {
+                definir('', 'ok', 'Tudo dentro da faixa ideal', 'pH, condutividade, temperatura e nível estão normais.');
+                return;
+            }
+            const grave = problemas.some(p => p.nivel === 'perigo');
+            const titulo = problemas.length === 1 ? '1 parâmetro pede atenção' : `${problemas.length} parâmetros pedem atenção`;
+            definir(grave ? 'perigo' : 'atencao', grave ? 'erro' : 'alerta', titulo, problemas.map(p => p.texto).join(' · ') + '.');
+        }
+
+        function renderizarConexao() {
+            const chip = document.getElementById('chip-conexao');
+            if (online === true) {
+                chip.className = 'chip chip-ok';
+                chip.innerHTML = '<span class="ponto-vivo" aria-hidden="true"></span>Placa online';
+            } else if (online === false) {
+                chip.className = 'chip chip-perigo';
+                chip.innerHTML = icone('erro', 'icon-sm') + 'Placa offline';
+            } else {
+                chip.className = 'chip chip-neutro';
+                chip.textContent = 'Placa sem status';
+            }
+            const data = ultimaLeitura ? lerDataApi(ultimaLeitura.timestamp) : null;
+            document.getElementById('ultima-leitura').textContent = data ? `Última leitura ${tempoDesde(data)}` : '';
+        }
+
+        function renderizar() {
+            const container = document.getElementById('metricas');
+            if (ultimaLeitura) {
+                container.innerHTML = METRICAS.map(m => cardMetrica(m, ultimaLeitura)).join('') + cardNivel(ultimaLeitura);
+            } else {
+                container.innerHTML = '';
+            }
+            renderizarConexao();
+            renderizarResumo();
+        }
+
+        // ==========================================
+        // DADOS (BACKEND NA NUVEM)
+        // ==========================================
+        async function carregarConfiguracao(deviceId) {
             try {
-                const deviceId = obterDeviceId();
-                if (!deviceId) {
-                    window.location.href = '/tela_login.html';
-                    return;
-                }
+                const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
+                if (resposta.ok) config = await resposta.json();
+            } catch (e) {
+                console.warn('Falha ao obter setpoints:', e);
+            }
+        }
 
-                const resposta = await apiFetch(`/api/devices/${deviceId}/leituras?limite=1`);
-                if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
-
-                const leituras = await resposta.json();
-                const ultima = leituras[0];
-                if (ultima) {
-                    const setText = (id, v) => {
-                        const el = document.getElementById(id);
-                        if (el) el.textContent = (v === null || v === undefined) ? '—' : v;
-                    };
-                    setText('ph-value', ultima.ph);
-                    setText('ce-value', ultima.ce);
-                    setText('tds-value', ultima.tds ?? 0);
-                    setText('temp-value', ultima.temperatura);
-                    setText('nivel-text', ultima.nivel);
-                    setText('nivel-value', ultima.nivel);
-                }
+        async function atualizar(deviceId) {
+            try {
+                const [respLeituras, respEstado] = await Promise.all([
+                    apiFetch(`/api/devices/${deviceId}/leituras?limite=1`),
+                    apiFetch(`/api/devices/${deviceId}/estado`),
+                ]);
+                if (!respLeituras.ok) throw new Error('HTTP ' + respLeituras.status);
+                const leituras = await respLeituras.json();
+                ultimaLeitura = leituras[0] || null;
+                if (respEstado.ok) online = (await respEstado.json()).online;
+                renderizar();
             } catch (e) {
                 console.warn('Falha ao obter última leitura:', e);
+                const resumo = document.getElementById('resumo');
+                resumo.className = 'resumo atencao';
+                resumo.innerHTML = `${icone('alerta')}<div><b>Não foi possível falar com o servidor</b><p>Tentando de novo em ${INTERVALO_ATUALIZACAO_MS / 1000} s. Verifique sua conexão.</p></div>`;
             } finally {
-                setTimeout(atualizarUltimaLeitura, 15000);
+                setTimeout(() => atualizar(deviceId), INTERVALO_ATUALIZACAO_MS);
             }
         }
 
-        atualizarUltimaLeitura();
-
-        // ==========================================
-        // CARREGAR FAIXA IDEAL DE PH E CE ALVO (SETPOINTS ATUAIS)
-        // ==========================================
-        async function carregarFaixaIdeal() {
-            try {
-                const deviceId = obterDeviceId();
-                if (!deviceId) return;
-                const resposta = await apiFetch(`/api/devices/${deviceId}/configuracao`);
-                if (!resposta.ok) return;
-                const dados = await resposta.json();
-                const badgePh = document.getElementById('ph-ideal-badge');
-                if (badgePh) badgePh.textContent = `IDEAL: ${dados.ph_min} - ${dados.ph_max}`;
-                const badgeCe = document.getElementById('ce-alvo-badge');
-                if (badgeCe) badgeCe.textContent = `MÁX: ${dados.ce_alvo}`;
-            } catch (e) {
-                console.warn('Falha ao obter faixa ideal de pH/CE:', e);
-            }
-        }
-
-        carregarFaixaIdeal();
-
-        // ==========================================
-        // GERENCIAMENTO DE LOGOUT
-        // ==========================================
-        const logoutBtn = document.getElementById('logout-btn');
-        const logoutBtnMobile = document.getElementById('logout-btn-mobile');
-
-        const handleLogout = () => {
-            limparSessao();
-            window.location.href = '/tela_login.html';
-        };
-
-        if (logoutBtn) logoutBtn.addEventListener('click', handleLogout);
-        if (logoutBtnMobile) logoutBtnMobile.addEventListener('click', handleLogout);
+        (async () => {
+            const deviceId = await garantirDispositivo();
+            if (!deviceId) return;
+            await carregarConfiguracao(deviceId);
+            atualizar(deviceId);
+            // Mantém o "há X s" correto entre uma consulta e outra
+            setInterval(() => { if (ultimaLeitura) renderizarConexao(); }, 10000);
+        })();
     </script>
-    <!-- Mobile Nav Bar -->
-    <nav class="mobile-nav">
-        <a href="painel_principal.html" class="mobile-nav-item active">
-            <span class="material-symbols-outlined">dashboard</span>
-            <span>Início</span>
-        </a>
-        <a href="painel_controle.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">tune</span>
-            <span>Controle</span>
-        </a>
-        <a href="historico.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">history</span>
-            <span>Histórico</span>
-        </a>
-        <a href="painel_perfil.html" class="mobile-nav-item">
-            <span class="material-symbols-outlined">person</span>
-            <span>Perfil</span>
-        </a>
-        <a href="#" class="mobile-nav-item" id="logout-btn-mobile">
-            <span class="material-symbols-outlined">logout</span>
-            <span>Sair</span>
-        </a>
-    </nav>
+</body>
 
 </html>

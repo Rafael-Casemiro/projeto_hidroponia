@@ -2,86 +2,176 @@
 <html lang="pt-BR">
 
 <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HydroPrecision - Login</title>
-    <link rel="stylesheet" href="css/estilos.css">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0F766E">
+    <title>Entrar · HydroPrecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/componentes.css">
     <link rel="stylesheet" href="css/tela_login.css">
     <script src="config.js"></script>
     <script src="api.js"></script>
+    <script src="ui.js"></script>
 </head>
 
-<body class="login-body">
-    <div class="login-container">
-        <!-- Painel Central -->
-        <section class="right-panel">
-            <h2 style="text-align: center; margin-bottom: 8px;">Entrar no Sistema</h2>
-            <p class="desc" style="text-align: center;">Acesse o painel de controle operacional.</p>
+<body class="pagina-auth">
+    <main class="auth-card">
+        <div class="auth-marca">
+            <span class="auth-logo"><svg class="icon icon-lg" aria-hidden="true"><use href="#i-folha"/></svg></span>
+            HydroPrecision
+        </div>
 
-            <form action="#" method="POST" onsubmit="return false;">
-                <div class="form-group">
-                    <label>E-MAIL</label>
-                    <div class="input-wrapper">
-                            <input id="usuario" name="usuario" type="text" placeholder="seu@email.com" autocomplete="username">
-                            <span class="material-symbols-outlined">person</span>
-                        </div>
+        <div>
+            <h1 id="titulo-auth">Entrar</h1>
+            <p class="auth-lead" id="lead-auth">Acompanhe e controle sua estufa hidropônica de qualquer lugar.</p>
+        </div>
+
+        <div class="auth-abas" role="tablist" aria-label="Acesso">
+            <button type="button" role="tab" id="aba-entrar" aria-selected="true" aria-controls="form-auth">Entrar</button>
+            <button type="button" role="tab" id="aba-criar" aria-selected="false" aria-controls="form-auth" tabindex="-1">Criar conta</button>
+        </div>
+
+        <form id="form-auth" class="auth-form" role="tabpanel" aria-labelledby="aba-entrar" novalidate>
+            <div id="erro-auth" class="aviso aviso-perigo" role="alert" hidden>
+                <svg class="icon" aria-hidden="true"><use href="#i-erro"/></svg>
+                <p></p>
+            </div>
+
+            <div class="campo" id="campoNome" hidden>
+                <label for="nome">Nome</label>
+                <input type="text" id="nome" class="input" autocomplete="name" aria-describedby="nome-msg">
+                <p class="campo-erro" id="nome-msg" hidden></p>
+            </div>
+
+            <div class="campo">
+                <label for="usuario">E-mail</label>
+                <input id="usuario" name="usuario" type="email" class="input" autocomplete="username" inputmode="email" placeholder="voce@exemplo.com" aria-describedby="usuario-msg">
+                <p class="campo-erro" id="usuario-msg" hidden></p>
+            </div>
+
+            <div class="campo">
+                <label for="senha">Senha</label>
+                <div class="campo-senha">
+                    <input id="senha" name="senha" type="password" class="input" autocomplete="current-password" aria-describedby="senha-msg">
+                    <button type="button" id="toggleSenha" aria-label="Mostrar senha" aria-pressed="false">
+                        <svg class="icon" aria-hidden="true"><use href="#i-olho"/></svg>
+                    </button>
                 </div>
+                <p class="campo-ajuda" id="senha-msg" data-ajuda="Mínimo de 8 caracteres." hidden></p>
+            </div>
 
-                <div class="form-group">
-                    <label>SENHA</label>
-                    <div class="input-wrapper">
-                        <input id="senha" name="senha" type="password" placeholder="••••••••" autocomplete="current-password">
-                        <span class="material-symbols-outlined toggle-password" id="toggleSenha">visibility_off</span>
-                    </div>
-                </div>
-
-                <button id="loginBtn" type="button" class="btn-submit">
-                    ENTRAR NO SISTEMA
-                    <span class="material-symbols-outlined" style="font-size: 18px;">arrow_forward</span>
-                </button>
-
-                <p style="text-align:center; margin-top:12px; font-size:0.85rem;">
-                    Não tem conta?
-                    <a href="#" id="toggleCadastro" style="color: var(--primary); font-weight:700;">Cadastre-se</a>
-                </p>
-                <div id="campoNome" style="display:none; margin-top:12px;">
-                    <label for="nome">Nome</label>
-                    <input type="text" id="nome" placeholder="Seu nome">
-                </div>
-            </form>
-        </section>
-    </div>
-
+            <button id="loginBtn" type="submit" class="btn btn-primario btn-bloco">
+                Entrar
+                <svg class="icon" aria-hidden="true"><use href="#i-seta-direita"/></svg>
+            </button>
+        </form>
+    </main>
 
     <script>
-        document.getElementById('toggleSenha').addEventListener('click', function () {
-            const senhaInput = document.getElementById('senha');
-            if (senhaInput.type === 'password') {
-                senhaInput.type = 'text';
-                this.textContent = 'visibility';
-            } else {
-                senhaInput.type = 'password';
-                this.textContent = 'visibility_off';
-            }
-        });
-
         let modoCadastro = false;
-        document.getElementById('toggleCadastro').addEventListener('click', function (e) {
-            e.preventDefault();
-            modoCadastro = !modoCadastro;
-            document.getElementById('campoNome').style.display = modoCadastro ? 'block' : 'none';
-            document.getElementById('loginBtn').textContent = modoCadastro ? 'Cadastrar' : 'Entrar';
-            this.textContent = modoCadastro ? 'Já tenho conta' : 'Cadastre-se';
-        });
+        const abaEntrar = document.getElementById('aba-entrar');
+        const abaCriar = document.getElementById('aba-criar');
+        const senhaInput = document.getElementById('senha');
+        const loginBtn = document.getElementById('loginBtn');
 
-        function extrairMensagemErro(dados, padrao) {
-            if (typeof dados.detail === 'string') return dados.detail;
-            if (Array.isArray(dados.detail) && dados.detail.length > 0) {
-                return dados.detail.map(e => e.msg || JSON.stringify(e)).join('; ');
-            }
-            return padrao;
+        function definirModo(cadastro) {
+            modoCadastro = cadastro;
+            abaEntrar.setAttribute('aria-selected', String(!cadastro));
+            abaCriar.setAttribute('aria-selected', String(cadastro));
+            abaEntrar.tabIndex = cadastro ? -1 : 0;
+            abaCriar.tabIndex = cadastro ? 0 : -1;
+            document.getElementById('form-auth').setAttribute('aria-labelledby', cadastro ? 'aba-criar' : 'aba-entrar');
+            document.getElementById('campoNome').hidden = !cadastro;
+            document.getElementById('titulo-auth').textContent = cadastro ? 'Criar conta' : 'Entrar';
+            document.getElementById('lead-auth').textContent = cadastro
+                ? 'Crie sua conta e depois cadastre a placa da sua estufa.'
+                : 'Acompanhe e controle sua estufa hidropônica de qualquer lugar.';
+            loginBtn.innerHTML = `${cadastro ? 'Criar conta' : 'Entrar'}${icone('seta-direita')}`;
+            senhaInput.autocomplete = cadastro ? 'new-password' : 'current-password';
+            const ajudaSenha = document.getElementById('senha-msg');
+            ajudaSenha.hidden = !cadastro;
+            ajudaSenha.className = 'campo-ajuda';
+            ajudaSenha.textContent = ajudaSenha.dataset.ajuda;
+            limparErros();
         }
 
+        abaEntrar.addEventListener('click', () => definirModo(false));
+        abaCriar.addEventListener('click', () => definirModo(true));
+        [abaEntrar, abaCriar].forEach(aba => aba.addEventListener('keydown', e => {
+            if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+            const outra = aba === abaEntrar ? abaCriar : abaEntrar;
+            outra.focus();
+            definirModo(outra === abaCriar);
+        }));
+
+        document.getElementById('toggleSenha').addEventListener('click', function () {
+            const mostrar = senhaInput.type === 'password';
+            senhaInput.type = mostrar ? 'text' : 'password';
+            this.setAttribute('aria-pressed', String(mostrar));
+            this.setAttribute('aria-label', mostrar ? 'Ocultar senha' : 'Mostrar senha');
+            this.innerHTML = icone(mostrar ? 'olho-fechado' : 'olho');
+        });
+
+        // ==========================================
+        // ERROS
+        // ==========================================
+        function erroCampo(idInput, idMsg, texto) {
+            const input = document.getElementById(idInput);
+            const msg = document.getElementById(idMsg);
+            input.setAttribute('aria-invalid', String(Boolean(texto)));
+            if (texto) {
+                msg.className = 'campo-erro';
+                msg.textContent = texto;
+                msg.hidden = false;
+            } else if (msg.dataset.ajuda && modoCadastro) {
+                msg.className = 'campo-ajuda';
+                msg.textContent = msg.dataset.ajuda;
+            } else {
+                msg.hidden = true;
+            }
+            return !texto;
+        }
+
+        function erroGeral(texto) {
+            const caixa = document.getElementById('erro-auth');
+            caixa.hidden = !texto;
+            caixa.querySelector('p').textContent = texto || '';
+        }
+
+        function limparErros() {
+            erroGeral('');
+            erroCampo('nome', 'nome-msg', '');
+            erroCampo('usuario', 'usuario-msg', '');
+            erroCampo('senha', 'senha-msg', '');
+        }
+
+        function validar() {
+            const email = document.getElementById('usuario');
+            const nome = document.getElementById('nome').value.trim();
+            const senha = senhaInput.value;
+            const resultados = [
+                modoCadastro ? erroCampo('nome', 'nome-msg', nome ? '' : 'Digite seu nome.') : true,
+                erroCampo('usuario', 'usuario-msg',
+                    !email.value.trim() ? 'Digite seu e-mail.'
+                        : !email.checkValidity() ? 'Digite um e-mail válido, como voce@exemplo.com.' : ''),
+                erroCampo('senha', 'senha-msg',
+                    !senha ? 'Digite sua senha.'
+                        : modoCadastro && senha.length < 8 ? 'A senha precisa ter pelo menos 8 caracteres.' : ''),
+            ];
+            if (resultados.includes(false)) {
+                document.querySelector('#form-auth [aria-invalid="true"]')?.focus();
+                return false;
+            }
+            return true;
+        }
+
+        // ==========================================
+        // LOGIN / CADASTRO
+        // ==========================================
         async function selecionarDispositivoERedirecionar() {
             const resposta = await apiFetch('/api/devices');
             const dispositivos = await resposta.json().catch(() => []);
@@ -101,7 +191,7 @@
             });
             const dados = await resposta.json().catch(() => ({}));
             if (!resposta.ok) {
-                alert(extrairMensagemErro(dados, 'Falha ao cadastrar'));
+                erroGeral(mensagemDeErro(dados, 'Não foi possível criar a conta. Confira os dados e tente de novo.'));
                 return false;
             }
             return true;
@@ -115,32 +205,38 @@
             });
             const dados = await resposta.json().catch(() => ({}));
             if (!resposta.ok) {
-                alert(extrairMensagemErro(dados, 'E-mail ou senha inválidos'));
+                erroGeral(mensagemDeErro(dados, 'E-mail ou senha incorretos.'));
                 return false;
             }
             salvarSessao(dados.access_token);
             return true;
         }
 
-        async function aoClicarEntrar() {
-            const email = document.getElementById('usuario').value.trim();
-            const senha = document.getElementById('senha').value;
+        async function aoEnviar(evento) {
+            evento.preventDefault();
+            erroGeral('');
+            if (!validar()) return;
 
-            try {
-                if (modoCadastro) {
-                    const nome = document.getElementById('nome').value.trim();
-                    const cadastrado = await doCadastro(email, senha, nome);
-                    if (!cadastrado) return;
+            const email = document.getElementById('usuario').value.trim();
+            const senha = senhaInput.value;
+
+            await comCarregamento(loginBtn, modoCadastro ? 'Criando conta…' : 'Entrando…', async () => {
+                try {
+                    if (modoCadastro) {
+                        const nome = document.getElementById('nome').value.trim();
+                        const cadastrado = await doCadastro(email, senha, nome);
+                        if (!cadastrado) return;
+                    }
+                    const logado = await doLogin(email, senha);
+                    if (logado) await selecionarDispositivoERedirecionar();
+                } catch (e) {
+                    console.error('Erro no login/cadastro', e);
+                    erroGeral('Sem conexão com o servidor. Verifique sua internet e tente de novo.');
                 }
-                const logado = await doLogin(email, senha);
-                if (logado) await selecionarDispositivoERedirecionar();
-            } catch (e) {
-                console.error('Erro no login/cadastro', e);
-                alert('Erro de conexão. Verifique sua internet ou tente novamente mais tarde.');
-            }
+            });
         }
 
-        document.getElementById('loginBtn').addEventListener('click', aoClicarEntrar);
+        document.getElementById('form-auth').addEventListener('submit', aoEnviar);
     </script>
 </body>
 

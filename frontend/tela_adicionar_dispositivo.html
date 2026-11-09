@@ -1,61 +1,163 @@
 <!DOCTYPE html>
-<html lang="pt-br">
+<html lang="pt-BR" data-exige-sessao>
+
 <head>
-    <meta charset="UTF-8">
-    <title>Adicionar Dispositivo — HydroPrecision OS</title>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0F766E">
+    <title>Adicionar dispositivo · HydroPrecision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Fira+Sans:wght@400;500;600;700&display=swap">
+    <link rel="stylesheet" href="css/tokens.css">
+    <link rel="stylesheet" href="css/base.css">
+    <link rel="stylesheet" href="css/componentes.css">
+    <link rel="stylesheet" href="css/tela_login.css">
+    <link rel="stylesheet" href="css/tela_adicionar_dispositivo.css">
     <script src="config.js"></script>
     <script src="api.js"></script>
-    <link rel="stylesheet" href="css/tela_adicionar_dispositivo.css">
+    <script src="ui.js"></script>
 </head>
-<body>
-    <h1>Adicionar Dispositivo</h1>
-    <p>Dê um apelido ao seu ESP32 (ex: "Estufa Principal").</p>
 
-    <label for="apelido">Apelido</label>
-    <input type="text" id="apelido" placeholder="Estufa Principal">
-    <button id="criarBtn">Criar dispositivo</button>
+<body class="pagina-auth">
+    <main class="auth-card auth-card-largo">
+        <div class="auth-marca">
+            <span class="auth-logo"><svg class="icon icon-lg" aria-hidden="true"><use href="#i-folha"/></svg></span>
+            HydroPrecision
+        </div>
 
-    <div id="resultado">
-        <p><strong>Copie estes valores agora — o <code>device_secret</code> não será exibido novamente.</strong></p>
-        <p>device_id:</p>
-        <code id="deviceIdExibido"></code>
-        <p>device_secret:</p>
-        <code id="deviceSecretExibido"></code>
-        <p>Cole os dois em <code>firmware/device_config.py</code> no ESP32 (ver
-           <code>firmware/device_config.py.example</code>) e reflasheie o dispositivo.</p>
-        <button id="continuarBtn">Já copiei, continuar para o painel</button>
-    </div>
+        <ol class="etapas" aria-label="Etapas">
+            <li id="etapa-1" aria-current="step"><span>1</span>Nome</li>
+            <li id="etapa-2"><span>2</span>Credenciais da placa</li>
+        </ol>
+
+        <!-- Etapa 1 -->
+        <section id="passo-nome" aria-labelledby="titulo-passo-1">
+            <div class="passo-cabecalho">
+                <h1 id="titulo-passo-1">Adicionar dispositivo</h1>
+                <p class="auth-lead">Dê um nome à placa ESP32 para reconhecê-la no painel.</p>
+            </div>
+            <form id="form-criar" class="auth-form" novalidate>
+                <div class="campo">
+                    <label for="apelido">Nome do dispositivo</label>
+                    <input type="text" id="apelido" class="input" placeholder="Estufa Principal" maxlength="60" autocomplete="off" aria-describedby="apelido-ajuda">
+                    <p class="campo-ajuda" id="apelido-ajuda">Se deixar em branco, usamos "Meu Dispositivo".</p>
+                </div>
+                <div id="erro-criar" class="aviso aviso-perigo" role="alert" hidden>
+                    <svg class="icon" aria-hidden="true"><use href="#i-erro"/></svg><p></p>
+                </div>
+                <button id="criarBtn" type="submit" class="btn btn-primario btn-bloco">Criar dispositivo</button>
+                <a href="painel_perfil.html" class="btn btn-ghost btn-bloco" id="link-voltar" hidden>Voltar ao perfil</a>
+            </form>
+        </section>
+
+        <!-- Etapa 2 -->
+        <section id="resultado" aria-labelledby="titulo-passo-2" hidden>
+            <div class="passo-cabecalho">
+                <h1 id="titulo-passo-2" tabindex="-1">Configure a placa</h1>
+                <p class="auth-lead">Copie os dois valores para o arquivo de configuração do firmware.</p>
+            </div>
+
+            <div class="credenciais">
+                <div class="aviso aviso-atencao">
+                    <svg class="icon" aria-hidden="true"><use href="#i-alerta"/></svg>
+                    <p><b>Copie o device_secret agora.</b> Ele não será exibido de novo. Sem ele, será preciso criar outro dispositivo.</p>
+                </div>
+
+                <div class="credencial">
+                    <span class="campo-rotulo" id="rotulo-id">device_id</span>
+                    <div class="credencial-valor">
+                        <code id="deviceIdExibido" aria-labelledby="rotulo-id"></code>
+                        <button type="button" class="btn btn-secundario copiar" data-alvo="deviceIdExibido" aria-label="Copiar device_id">
+                            <svg class="icon" aria-hidden="true"><use href="#i-copiar"/></svg><span>Copiar</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="credencial">
+                    <span class="campo-rotulo" id="rotulo-secret">device_secret</span>
+                    <div class="credencial-valor">
+                        <code id="deviceSecretExibido" aria-labelledby="rotulo-secret"></code>
+                        <button type="button" class="btn btn-secundario copiar" data-alvo="deviceSecretExibido" aria-label="Copiar device_secret">
+                            <svg class="icon" aria-hidden="true"><use href="#i-copiar"/></svg><span>Copiar</span>
+                        </button>
+                    </div>
+                </div>
+
+                <ol class="instrucoes">
+                    <li>Abra <code>firmware/device_config.py</code> (modelo em <code>firmware/device_config.py.example</code>).</li>
+                    <li>Cole o <code>device_id</code> e o <code>device_secret</code>.</li>
+                    <li>Envie o firmware para o ESP32 de novo.</li>
+                </ol>
+
+                <button id="continuarBtn" type="button" class="btn btn-primario btn-bloco">
+                    Já copiei, ir para o painel
+                    <svg class="icon" aria-hidden="true"><use href="#i-seta-direita"/></svg>
+                </button>
+            </div>
+        </section>
+    </main>
 
     <script>
         let deviceIdCriado = null;
 
-        document.getElementById('criarBtn').addEventListener('click', async () => {
+        if (obterDeviceId()) document.getElementById('link-voltar').hidden = false;
+
+        document.getElementById('form-criar').addEventListener('submit', async evento => {
+            evento.preventDefault();
             const apelido = document.getElementById('apelido').value.trim() || 'Meu Dispositivo';
             const criarBtn = document.getElementById('criarBtn');
-            criarBtn.disabled = true;
-            try {
-                const resposta = await apiFetch('/api/devices', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ apelido }),
-                });
-                const dados = await resposta.json().catch(() => ({}));
-                if (!resposta.ok) {
-                    alert(dados.detail || 'Falha ao criar dispositivo');
-                    criarBtn.disabled = false;
-                    return;
+            const caixaErro = document.getElementById('erro-criar');
+            caixaErro.hidden = true;
+
+            await comCarregamento(criarBtn, 'Criando…', async () => {
+                try {
+                    const resposta = await apiFetch('/api/devices', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ apelido }),
+                    });
+                    const dados = await resposta.json().catch(() => ({}));
+                    if (!resposta.ok) {
+                        caixaErro.querySelector('p').textContent = mensagemDeErro(dados, 'Não foi possível criar o dispositivo. Tente de novo.');
+                        caixaErro.hidden = false;
+                        return;
+                    }
+                    deviceIdCriado = dados.device_id;
+                    document.getElementById('deviceIdExibido').textContent = dados.device_id;
+                    document.getElementById('deviceSecretExibido').textContent = dados.device_secret;
+                    document.getElementById('passo-nome').hidden = true;
+                    document.getElementById('resultado').hidden = false;
+                    document.getElementById('etapa-1').removeAttribute('aria-current');
+                    document.getElementById('etapa-2').setAttribute('aria-current', 'step');
+                    document.getElementById('titulo-passo-2').focus();
+                } catch (e) {
+                    console.error('Erro ao criar dispositivo', e);
+                    caixaErro.querySelector('p').textContent = 'Sem conexão com o servidor. Verifique sua internet e tente de novo.';
+                    caixaErro.hidden = false;
                 }
-                deviceIdCriado = dados.device_id;
-                document.getElementById('deviceIdExibido').textContent = dados.device_id;
-                document.getElementById('deviceSecretExibido').textContent = dados.device_secret;
-                document.getElementById('resultado').style.display = 'block';
-                criarBtn.disabled = true;
-            } catch (e) {
-                console.error('Erro ao criar dispositivo', e);
-                alert('Erro de conexão ao criar dispositivo.');
-                criarBtn.disabled = false;
-            }
+            });
+        });
+
+        document.querySelectorAll('.copiar').forEach(botao => {
+            botao.addEventListener('click', async () => {
+                const alvo = document.getElementById(botao.dataset.alvo);
+                const rotulo = botao.querySelector('span');
+                try {
+                    await navigator.clipboard.writeText(alvo.textContent);
+                    rotulo.textContent = 'Copiado';
+                    toast(`${botao.dataset.alvo === 'deviceIdExibido' ? 'device_id' : 'device_secret'} copiado`);
+                } catch (e) {
+                    // Sem acesso à área de transferência: seleciona o texto para copiar à mão
+                    const selecao = window.getSelection();
+                    const intervalo = document.createRange();
+                    intervalo.selectNodeContents(alvo);
+                    selecao.removeAllRanges();
+                    selecao.addRange(intervalo);
+                    toast('Texto selecionado. Use Ctrl+C para copiar.');
+                }
+                setTimeout(() => { rotulo.textContent = 'Copiar'; }, 2000);
+            });
         });
 
         document.getElementById('continuarBtn').addEventListener('click', () => {
@@ -66,4 +168,5 @@
         });
     </script>
 </body>
+
 </html>

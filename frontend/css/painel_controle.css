@@ -1,106 +1,81 @@
-/* --- Ajustes de Grid para Controle --- */
-.control-layout-grid {
-    display: grid;
-    grid-template-columns: 1fr 1.5fr;
-    gap: 24px;
+/* --- Controle --- */
+.controle-grid {
+     display: grid;
+     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+     gap: var(--sp-6);
+     align-items: start;
 }
 
-.control-column {
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
+.controle-coluna {
+     display: grid;
+     gap: var(--sp-6);
+     min-width: 0;
 }
 
-.device-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 16px;
-    margin-top: 0;
+.atuadores {
+     display: grid;
+     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+     gap: var(--sp-3);
 }
 
-.card-compact {
-    min-height: auto !important;
+.atuador {
+     display: flex;
+     align-items: center;
+     justify-content: space-between;
+     gap: var(--sp-3);
+     padding: var(--sp-3);
+     border: 1px solid var(--border);
+     border-radius: var(--r-md);
+     background: var(--surface);
+     min-width: 0;
 }
 
-.controles-cabecalho {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
+.atuador-info {
+     display: flex;
+     align-items: center;
+     gap: var(--sp-3);
+     min-width: 0;
 }
 
-/* Estado reportado pela placa */
-.status-dispositivo {
-    font-size: 0.7rem;
-    font-weight: 800;
-    padding: 4px 10px;
-    border-radius: 999px;
-    color: var(--text-variant);
-    background: #f1f5f9;
-    white-space: nowrap;
+.atuador-icone {
+     width: 40px;
+     height: 40px;
+     flex: none;
+     display: grid;
+     place-items: center;
+     border-radius: 10px;
+     background: var(--surface-2);
+     color: var(--muted);
+     transition: background var(--dur), color var(--dur);
 }
 
-.status-dispositivo.online {
-    color: var(--secondary);
-    background: #eefdf3;
+.atuador.ligado .atuador-icone {
+     background: var(--ok-soft);
+     color: var(--ok);
 }
 
-.status-dispositivo.offline {
-    color: #ef4444;
-    background: #fef2f2;
+.atuador h3 {
+     font-size: var(--fs-15);
+     font-weight: 600;
 }
 
-/* Comando enviado, aguardando a placa confirmar */
-.switch.pendente {
-    opacity: 0.5;
-    pointer-events: none;
+.atuador-estado {
+     font-size: var(--fs-13);
+     color: var(--muted);
 }
 
-.ph-inputs-container {
-    display: flex;
-    gap: 12px;
+.atuador.ligado .atuador-estado {
+     color: var(--ok);
+     font-weight: 500;
 }
 
-.ph-inputs-container .input-with-suffix {
-    flex: 1;
-    min-width: 0; /* Permite que o flex-item encolha além do conteúdo */
+.form-setpoints {
+     display: grid;
+     gap: var(--sp-5);
 }
 
-@media (max-width:768px) {
-     .top-bar {
-          display: none;
-     }
-
-     .mobile-nav {
-          display: flex;
-     }
-
-     .main-content {
-          margin-top: 10px;
-          padding: 12px; /* Reduzi um pouco o padding lateral */
-          padding-bottom: 80px;
-          width: 100%;
-          overflow-x: hidden;
-     }
-
-     .ph-inputs-container {
-          flex-direction: column;
-          gap: 8px;
-     }
-
-     .control-layout-grid {
+@media (max-width: 1023px) {
+     .controle-grid {
           grid-template-columns: 1fr;
-          width: 100%;
-     }
-
-     .device-grid {
-          grid-template-columns: 1fr;
-     }
-
-     .btn-submit {
-          width: 100%;
-          white-space: normal; /* Permite que o texto do botão quebre linha se necessário */
-          height: auto;
-          padding: 14px 8px;
      }
 }
