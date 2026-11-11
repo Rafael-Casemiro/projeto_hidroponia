@@ -39,6 +39,7 @@ class DeviceCriadoResponse(BaseModel):
     device_id: str
     device_secret: str
     apelido: str
+    servidor_host: str
 
 
 class DeviceResponse(BaseModel):
@@ -92,7 +93,7 @@ class ConfiguracaoResponse(BaseModel):
 
 
 class EstadoReportado(BaseModel):
-    """Payload publicado pelo ESP32 em devices/{id}/estado."""
+    """Estado (modo + relés) reportado pelo ESP32."""
     modo: ModoOperacao
     reles: dict[NomeRele, bool]
 

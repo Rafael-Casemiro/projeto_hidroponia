@@ -16,6 +16,8 @@ def test_criar_device_retorna_id_e_secret(client):
     assert corpo["device_id"].startswith("dev_")
     assert len(corpo["device_secret"]) == 64
     assert corpo["apelido"] == "Estufa Principal"
+    # host por onde o painel chegou: a placa usa o mesmo para o WebSocket
+    assert corpo["servidor_host"] == "testserver"
 
 
 def test_criar_device_sem_token_retorna_401(client):

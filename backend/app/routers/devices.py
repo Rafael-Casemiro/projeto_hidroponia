@@ -2,7 +2,7 @@ import json
 from typing import Callable
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
 
 from app import processamento
@@ -40,6 +40,7 @@ router = APIRouter(prefix="/api/devices", tags=["devices"])
 @router.post("", response_model=DeviceCriadoResponse, status_code=status.HTTP_201_CREATED)
 def criar_device(
     dados: CriarDeviceRequest,
+    request: Request,
     usuario: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -54,7 +55,14 @@ def criar_device(
     db.add(device)
     db.add(DeviceMember(device_id=device_id, user_id=usuario.id, nivel="admin"))
     db.commit()
-    return DeviceCriadoResponse(device_id=device_id, device_secret=device_secret, apelido=dados.apelido)
+    # O host por onde o painel chegou é o mesmo que a placa usa para abrir o
+    # WebSocket: a tela de cadastro monta o device_config.py completo com ele.
+    return DeviceCriadoResponse(
+        device_id=device_id,
+        device_secret=device_secret,
+        apelido=dados.apelido,
+        servidor_host=request.url.hostname,
+    )
 
 
 @router.get("", response_model=list[DeviceResponse])
