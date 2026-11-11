@@ -1,10 +1,10 @@
 import json
 import ssl
-from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
 from app.config import get_settings
+from app.processamento import processar_estado, processar_status, processar_telemetria
 
 settings = get_settings()
 
@@ -58,88 +58,6 @@ def publicar_configuracao_modo(device_id: str, payload: dict) -> None:
     _publicar(device_id, "config/modo_operacao", payload, retain=True)
 
 
-def _processar_mensagem_telemetria(device_id: str, payload: bytes) -> None:
-    """Valida e grava uma leitura de telemetria recebida via MQTT.
-
-    Confiamos no device_id extraído do tópico em vez de exigir device_secret
-    (como faz o endpoint HTTPS equivalente): a ACL do broker já garante que
-    só o próprio dispositivo pode publicar em devices/{device_id}/telemetria.
-    """
-    from app.database import SessionLocal
-    from app.models import Device, Leitura
-    from app.schemas import TelemetriaRequest
-
-    try:
-        dados = TelemetriaRequest.model_validate_json(payload)
-    except Exception as e:
-        print(f"[MQTT] Telemetria com payload inválido de {device_id}: {e}")
-        return
-
-    db = SessionLocal()
-    try:
-        device = db.get(Device, device_id)
-        if device is None:
-            print(f"[MQTT] Telemetria recebida de device desconhecido: {device_id}")
-            return
-        db.add(Leitura(device_id=device_id, **dados.model_dump()))
-        device.ultimo_visto_em = datetime.now(timezone.utc)
-        db.commit()
-        print(f"[MQTT] Telemetria de {device_id} gravada em leituras.")
-    finally:
-        db.close()
-
-
-def _obter_ou_criar_estado(db, device_id: str):
-    """DeviceEstado do dispositivo, criando a linha na primeira mensagem.
-    None se o device_id não existe (mesma regra da telemetria)."""
-    from app.models import Device, DeviceEstado
-
-    if db.get(Device, device_id) is None:
-        print(f"[MQTT] Estado/status recebido de device desconhecido: {device_id}")
-        return None
-    estado = db.get(DeviceEstado, device_id)
-    if estado is None:
-        estado = DeviceEstado(device_id=device_id)
-        db.add(estado)
-    return estado
-
-
-def processar_estado(db, device_id: str, payload: bytes) -> None:
-    """Grava o modo e os relés reportados em devices/{device_id}/estado.
-
-    É o estado real da placa (inclui o que a automação ligou/desligou
-    sozinha), diferente da configuração pedida pelo painel."""
-    from app.schemas import EstadoReportado
-
-    try:
-        dados = EstadoReportado.model_validate_json(payload)
-    except Exception as e:
-        print(f"[MQTT] Estado com payload inválido de {device_id}: {e}")
-        return
-    estado = _obter_ou_criar_estado(db, device_id)
-    if estado is None:
-        return
-    estado.modo = dados.modo
-    estado.reles = json.dumps(dados.reles)
-    estado.estado_em = datetime.now(timezone.utc)
-    db.commit()
-
-
-def processar_status(db, device_id: str, payload: bytes) -> None:
-    """Grava online/offline de devices/{device_id}/status ("online" no
-    connect do ESP32, "offline" pelo Last Will quando a conexão cai)."""
-    texto = payload.decode("utf-8", "replace").strip()
-    if texto not in ("online", "offline"):
-        print(f"[MQTT] Status inválido de {device_id}: {texto!r}")
-        return
-    estado = _obter_ou_criar_estado(db, device_id)
-    if estado is None:
-        return
-    estado.online = texto == "online"
-    estado.status_em = datetime.now(timezone.utc)
-    db.commit()
-
-
 def _com_sessao(funcao, device_id: str, payload: bytes) -> None:
     from app.database import SessionLocal
 
@@ -156,8 +74,10 @@ def _ao_receber_mensagem(client, userdata, message) -> None:
         return
     device_id, subtopico = partes[1], partes[2]
     try:
+        # Confiamos no device_id extraído do tópico (o canal WebSocket, ao
+        # contrário, autentica cada placa pelo device_secret).
         if subtopico == "telemetria":
-            _processar_mensagem_telemetria(device_id, message.payload)
+            _com_sessao(processar_telemetria, device_id, message.payload)
         elif subtopico == "estado":
             _com_sessao(processar_estado, device_id, message.payload)
         elif subtopico == "status":

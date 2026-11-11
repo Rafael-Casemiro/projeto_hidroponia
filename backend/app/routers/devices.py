@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app import processamento
 from app.database import get_db
 from app.deps import (
     autenticar_dispositivo,
@@ -165,7 +166,7 @@ def enviar_comando(
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
-    if _modo_operacao_atual(db, device_id) == "AUTOMATICO":
+    if processamento.modo_operacao_atual(db, device_id) == "AUTOMATICO":
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             "Dispositivo em modo AUTOMÁTICO: mude para MANUAL para acionar os relés.",
@@ -221,28 +222,6 @@ def listar_leituras(
     )
 
 
-_PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15}
-_PADRAO_MODO_OPERACAO = "MANUAL"
-
-
-def _modo_operacao_atual(db: Session, device_id: str) -> str:
-    """Modo pedido pelo painel (última entrada em log_comandos). Sem nenhuma
-    troca registrada ainda, usa o que o próprio dispositivo reportou e, por
-    último, o padrão do firmware."""
-    ultimo_modo = (
-        db.query(LogComando)
-        .filter(LogComando.device_id == device_id, LogComando.rele == "modo_operacao")
-        .order_by(LogComando.timestamp.desc())
-        .first()
-    )
-    if ultimo_modo is not None:
-        return ultimo_modo.acao
-    estado = db.get(DeviceEstado, device_id)
-    if estado is not None and estado.modo is not None:
-        return estado.modo
-    return _PADRAO_MODO_OPERACAO
-
-
 @router.get("/{device_id}/estado", response_model=EstadoResponse)
 def obter_estado(
     device_id: str,
@@ -278,25 +257,8 @@ def obter_configuracao(
     padrão que o firmware usa (ver firmware/app/storage.py).
     """
     get_device_membership(device_id, usuario, db)
-
-    setpoints = dict(_PADRAO_SETPOINTS)
-    ultimo_setpoints = (
-        db.query(LogComando)
-        .filter(LogComando.device_id == device_id, LogComando.rele == "setpoints")
-        .order_by(LogComando.timestamp.desc())
-        .first()
-    )
-    if ultimo_setpoints is not None:
-        try:
-            payload = json.loads(ultimo_setpoints.acao)
-            setpoints["ph_min"] = payload["ph_min"]
-            setpoints["ph_max"] = payload["ph_max"]
-            setpoints["ce_alvo"] = payload["ce_alvo"]
-            setpoints["intervalo_bomba"] = payload["intervalo_bomba"]
-        except (ValueError, KeyError):
-            pass
-
-    return ConfiguracaoResponse(**setpoints, modo_operacao=_modo_operacao_atual(db, device_id))
+    setpoints = processamento.setpoints_configurados(db, device_id) or processamento.PADRAO_SETPOINTS
+    return ConfiguracaoResponse(**setpoints, modo_operacao=processamento.modo_operacao_atual(db, device_id))
 
 
 @router.post("/{device_id}/setpoints")

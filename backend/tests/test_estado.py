@@ -26,7 +26,7 @@ def test_estado_sem_mensagens_do_dispositivo_retorna_nulos(client):
 
 
 def test_estado_reportado_via_mqtt_aparece_na_api(client, db_session):
-    from app.mqtt_client import processar_estado
+    from app.processamento import processar_estado
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)
@@ -40,7 +40,7 @@ def test_estado_reportado_via_mqtt_aparece_na_api(client, db_session):
 
 
 def test_estado_mais_recente_substitui_o_anterior(client, db_session):
-    from app.mqtt_client import processar_estado
+    from app.processamento import processar_estado
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)
@@ -55,7 +55,7 @@ def test_estado_mais_recente_substitui_o_anterior(client, db_session):
 
 
 def test_estado_com_payload_invalido_e_ignorado(client, db_session):
-    from app.mqtt_client import processar_estado
+    from app.processamento import processar_estado
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)
@@ -69,7 +69,7 @@ def test_estado_com_payload_invalido_e_ignorado(client, db_session):
 
 def test_estado_de_device_desconhecido_e_ignorado(db_session):
     from app.models import DeviceEstado
-    from app.mqtt_client import processar_estado
+    from app.processamento import processar_estado
 
     processar_estado(db_session, "dev_naoexiste", json.dumps({"modo": "MANUAL", "reles": _RELES}).encode())
 
@@ -77,7 +77,7 @@ def test_estado_de_device_desconhecido_e_ignorado(db_session):
 
 
 def test_status_online_offline_reportado_via_mqtt(client, db_session):
-    from app.mqtt_client import processar_status
+    from app.processamento import processar_status
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)
