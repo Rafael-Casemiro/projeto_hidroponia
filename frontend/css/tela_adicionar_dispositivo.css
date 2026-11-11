@@ -50,6 +50,14 @@
      gap: var(--sp-5);
 }
 
+/* minmax(0, 1fr): sem isso a coluna do grid cresce até a linha mais longa
+   do arquivo (o DEVICE_SECRET) e empurra o cartão para fora da tela no
+   celular, em vez de a caixa do arquivo rolar sozinha. */
+.credenciais,
+.credencial {
+     grid-template-columns: minmax(0, 1fr);
+}
+
 .credencial {
      display: grid;
      gap: 6px;
@@ -59,24 +67,31 @@
      font-family: var(--font-data);
 }
 
-.credencial-valor {
+.arquivo-cabecalho {
      display: flex;
+     flex-wrap: wrap;
+     align-items: center;
+     justify-content: space-between;
      gap: var(--sp-2);
-     align-items: stretch;
 }
 
-.credencial-valor code {
-     flex: 1;
-     min-width: 0;
-     display: flex;
-     align-items: center;
-     padding: var(--sp-2) var(--sp-3);
+.arquivo-config {
+     margin: 0;
+     padding: var(--sp-3);
      border-radius: var(--r-sm);
      background: var(--surface-2);
      border: 1px solid var(--border);
-     font: var(--fs-14) var(--font-data);
-     overflow-wrap: anywhere;
+     overflow-x: auto;
+}
+
+.arquivo-config code {
+     font: var(--fs-13) var(--font-data);
+     white-space: pre;
      user-select: all;
+}
+
+.aviso code {
+     font-family: var(--font-data);
 }
 
 .instrucoes {
@@ -92,10 +107,4 @@
      font-family: var(--font-data);
      color: var(--text);
      font-size: var(--fs-13);
-}
-
-@media (max-width: 479px) {
-     .credencial-valor {
-          flex-direction: column;
-     }
 }

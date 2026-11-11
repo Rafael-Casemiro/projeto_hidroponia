@@ -55,39 +55,29 @@
         <section id="resultado" aria-labelledby="titulo-passo-2" hidden>
             <div class="passo-cabecalho">
                 <h1 id="titulo-passo-2" tabindex="-1">Configure a placa</h1>
-                <p class="auth-lead">Copie os dois valores para o arquivo de configuração do firmware.</p>
+                <p class="auth-lead">Este é o arquivo de configuração da placa, já preenchido. Não há nada para cadastrar em outro lugar.</p>
             </div>
 
             <div class="credenciais">
                 <div class="aviso aviso-atencao">
                     <svg class="icon" aria-hidden="true"><use href="#i-alerta"/></svg>
-                    <p><b>Copie o device_secret agora.</b> Ele não será exibido de novo. Sem ele, será preciso criar outro dispositivo.</p>
+                    <p><b>Copie o arquivo agora.</b> Ele contém o <code>DEVICE_SECRET</code>, que não será exibido de novo. Sem ele, será preciso criar outro dispositivo.</p>
                 </div>
 
                 <div class="credencial">
-                    <span class="campo-rotulo" id="rotulo-id">device_id</span>
-                    <div class="credencial-valor">
-                        <code id="deviceIdExibido" aria-labelledby="rotulo-id"></code>
-                        <button type="button" class="btn btn-secundario copiar" data-alvo="deviceIdExibido" aria-label="Copiar device_id">
+                    <div class="arquivo-cabecalho">
+                        <span class="campo-rotulo" id="rotulo-config">device_config.py</span>
+                        <button type="button" class="btn btn-secundario copiar" data-alvo="configExibida" data-nome="device_config.py" aria-label="Copiar device_config.py">
                             <svg class="icon" aria-hidden="true"><use href="#i-copiar"/></svg><span>Copiar</span>
                         </button>
                     </div>
-                </div>
-
-                <div class="credencial">
-                    <span class="campo-rotulo" id="rotulo-secret">device_secret</span>
-                    <div class="credencial-valor">
-                        <code id="deviceSecretExibido" aria-labelledby="rotulo-secret"></code>
-                        <button type="button" class="btn btn-secundario copiar" data-alvo="deviceSecretExibido" aria-label="Copiar device_secret">
-                            <svg class="icon" aria-hidden="true"><use href="#i-copiar"/></svg><span>Copiar</span>
-                        </button>
-                    </div>
+                    <pre class="arquivo-config"><code id="configExibida" aria-labelledby="rotulo-config"></code></pre>
                 </div>
 
                 <ol class="instrucoes">
-                    <li>Abra <code>firmware/device_config.py</code> (modelo em <code>firmware/device_config.py.example</code>).</li>
-                    <li>Cole o <code>device_id</code> e o <code>device_secret</code>.</li>
-                    <li>Envie o firmware para o ESP32 de novo.</li>
+                    <li>Salve o conteúdo como <code>firmware/device_config.py</code> (substitua o arquivo, se já existir).</li>
+                    <li>Envie o firmware para o ESP32: <code>./deploy.sh</code> dentro de <code>firmware/</code>.</li>
+                    <li>A placa conecta sozinha e aparece online no painel em alguns segundos.</li>
                 </ol>
 
                 <button id="continuarBtn" type="button" class="btn btn-primario btn-bloco">
@@ -102,6 +92,23 @@
         let deviceIdCriado = null;
 
         if (obterDeviceId()) document.getElementById('link-voltar').hidden = false;
+
+        // Mesmo formato de firmware/device_config.py.example. O host vem do
+        // backend; se faltar, é o mesmo servidor que o painel usa.
+        function montarDeviceConfig(dados) {
+            const host = dados.servidor_host || new URL(API_BASE_URL).hostname;
+            return [
+                '"""Credenciais e configuração de nuvem do dispositivo."""',
+                '',
+                `DEVICE_ID = "${dados.device_id}"`,
+                `DEVICE_SECRET = "${dados.device_secret}"`,
+                '',
+                '# Backend (WebSocket seguro em wss://SERVIDOR_HOST/ws/dispositivo)',
+                `SERVIDOR_HOST = "${host}"`,
+                'SERVIDOR_PORTA = 443',
+                '',
+            ].join('\n');
+        }
 
         document.getElementById('form-criar').addEventListener('submit', async evento => {
             evento.preventDefault();
@@ -124,8 +131,7 @@
                         return;
                     }
                     deviceIdCriado = dados.device_id;
-                    document.getElementById('deviceIdExibido').textContent = dados.device_id;
-                    document.getElementById('deviceSecretExibido').textContent = dados.device_secret;
+                    document.getElementById('configExibida').textContent = montarDeviceConfig(dados);
                     document.getElementById('passo-nome').hidden = true;
                     document.getElementById('resultado').hidden = false;
                     document.getElementById('etapa-1').removeAttribute('aria-current');
@@ -146,7 +152,7 @@
                 try {
                     await navigator.clipboard.writeText(alvo.textContent);
                     rotulo.textContent = 'Copiado';
-                    toast(`${botao.dataset.alvo === 'deviceIdExibido' ? 'device_id' : 'device_secret'} copiado`);
+                    toast(`${botao.dataset.nome} copiado`);
                 } catch (e) {
                     // Sem acesso à área de transferência: seleciona o texto para copiar à mão
                     const selecao = window.getSelection();
