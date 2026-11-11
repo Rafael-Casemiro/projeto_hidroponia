@@ -146,7 +146,7 @@ def _map_path(caminho):
     return caminho
 
 # ==========================================
-# INTERFACES DE ACESSO (usadas por sensors.py e mqtt_client.py)
+# INTERFACES DE ACESSO (usadas por sensors.py e nuvem.py)
 # ==========================================
 
 def obter_usuarios():
@@ -166,7 +166,7 @@ def atualizar_setpoints(novo_ph_min, novo_ph_max, novo_ce_alvo, novo_intervalo_b
     if novo_intervalo_bomba is not None:
         novos["intervalo_bomba"] = int(novo_intervalo_bomba)
 
-    # As configs retidas no broker chegam de novo a cada reconexão MQTT:
+    # A configuração do painel chega de novo a cada reconexão com a nuvem:
     # sem esta checagem, cada reconexão regravava o arquivo na flash.
     if all(setpoints.get(chave) == valor for chave, valor in novos.items()):
         return True

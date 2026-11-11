@@ -1,7 +1,7 @@
 import asyncio
 import network
 from app.sensors import atualizar_leituras_cache, iniciar_wdt, loop_automacao, loop_wdt, recarregar_config
-from app.mqtt_client import loop_mqtt
+from app.nuvem import loop_nuvem
 
 
 async def loop_sensores_async():
@@ -40,5 +40,5 @@ async def iniciar_sistema():
 
     asyncio.create_task(loop_wdt())
     asyncio.create_task(loop_automacao())
-    asyncio.create_task(loop_mqtt())
+    asyncio.create_task(loop_nuvem())
     await loop_sensores_async()

@@ -1,13 +1,14 @@
 """Credenciais e configuração de nuvem do dispositivo.
 
-Copie este arquivo para device_config.py e preencha com os valores exibidos
-UMA ÚNICA VEZ pelo painel ao clicar em "Adicionar dispositivo".
+O painel mostra este arquivo já preenchido UMA ÚNICA VEZ, ao clicar em
+"Adicionar dispositivo": copie o conteúdo para device_config.py.
 NÃO compartilhe device_config.py em repositórios públicos.
 """
 
 DEVICE_ID = "dev_xxxxxxxx"
 DEVICE_SECRET = "cole_aqui_o_device_secret_mostrado_uma_unica_vez"
 
-# Broker MQTT (HiveMQ Cloud, TLS) — comando e telemetria usam a mesma conexão
-MQTT_HOST = "xxxxxxxx.s1.eu.hivemq.cloud"
-MQTT_PORT = 8883
+# Backend (WebSocket seguro em wss://SERVIDOR_HOST/ws/dispositivo) —
+# telemetria, estado e comandos usam a mesma conexão
+SERVIDOR_HOST = "seu-backend.onrender.com"
+SERVIDOR_PORTA = 443

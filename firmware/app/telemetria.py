@@ -1,16 +1,16 @@
-from app import mqtt_client
+from app import nuvem
 
 
 def enviar_telemetria(dados):
-    """Agenda a leitura atual para publicação via MQTT (best-effort).
+    """Agenda a leitura atual para envio ao backend (best-effort).
 
     Não faz I/O de rede: a automação do ESP32 nunca espera nem depende do
-    resultado desta chamada. Ver mqtt_client.publicar_telemetria.
+    resultado desta chamada. Ver nuvem.publicar_telemetria.
     """
-    mqtt_client.publicar_telemetria(dados)
+    nuvem.publicar_telemetria(dados)
 
 
 def enviar_estado(dados):
-    """Agenda o estado atual (modo + relés) para publicação retida via MQTT.
+    """Agenda o estado atual (modo + relés) para envio ao backend.
     Mesmas garantias de enviar_telemetria: sem I/O, só o mais recente."""
-    mqtt_client.publicar_estado(dados)
+    nuvem.publicar_estado(dados)

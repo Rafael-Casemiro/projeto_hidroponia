@@ -30,7 +30,7 @@ def iniciar_wdt(timeout_ms=8000):
         print(f"[WDT] Falha ao iniciar WDT: {e}")
 
 def alimentar_wdt():
-    """Permite que outras tarefas (ex: mqtt_client, antes de uma operação
+    """Permite que outras tarefas (ex: nuvem, antes de uma operação
     bloqueante conhecida como o handshake TLS) alimentem o WDT sob demanda,
     sem esperar o próximo ciclo de loop_wdt()."""
     if _wdt:
@@ -163,7 +163,7 @@ CACHE_SENSORES = {
 # ROTINA DE AUTOMAÇÃO DE NÍVEL
 # ==========================================
 rotina_bomba_andamento = False
-# True enquanto uma bomba dosadora de pH está ligada: mqtt_client não inicia
+# True enquanto uma bomba dosadora de pH está ligada: nuvem não inicia
 # uma reconexão (DNS/TLS bloqueiam o event loop por alguns segundos, o que
 # esticaria a dose de 3s) nem reinicia a placa nesse intervalo.
 dose_ph_em_andamento = False
@@ -176,7 +176,7 @@ DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
 DURACAO_DOSE_PH_SEGUNDOS = 3  # 3 s de dose por ciclo de ajuste
 
 # Configuração em vigor, lida do cultivo.json no boot e reaplicada na hora
-# em que uma mudança chega pelo MQTT (aplicar_configuracao) — antes era
+# em que uma mudança chega da nuvem (aplicar_configuracao) — antes era
 # relida a cada 60s pela máquina de estados, que ainda podia estar presa
 # numa leitura de pH/TDS.
 CONFIG = {
@@ -195,8 +195,8 @@ _RELES_NOMEADOS = (
 
 
 def estado_atual():
-    """Modo e relés como estão de fato na placa — publicado retido em
-    devices/{id}/estado para o painel mostrar o estado real."""
+    """Modo e relés como estão de fato na placa — enviado ao backend
+    para o painel mostrar o estado real."""
     modulo = globals()
     reles = {}
     for nome, variavel in _RELES_NOMEADOS:
@@ -246,7 +246,7 @@ def _cancelar_ciclo_bomba():
 
 
 def aplicar_configuracao():
-    """Chamada pelo mqtt_client depois de gravar setpoints/modo vindos da
+    """Chamada pelo nuvem depois de gravar setpoints/modo vindos da
     nuvem. Setpoints valem a partir da próxima decisão da automação; uma
     troca de modo desliga todos os atuadores (inclusive o ciclo da bomba em
     andamento) para o novo modo começar do zero — em AUTOMATICO a automação
@@ -444,7 +444,7 @@ async def atualizar_leituras_cache():
                     })
                 ultimo_ts_telemetria = agora
 
-            # REGRA 4: Sleep não bloqueante curtíssimo apenas para não travar a CPU e permitir outras tasks (ex: loop_mqtt)
+            # REGRA 4: Sleep não bloqueante curtíssimo apenas para não travar a CPU e permitir outras tasks (ex: loop_nuvem)
             await asyncio.sleep(1)
 
         except Exception as e:
@@ -534,7 +534,7 @@ def acionar_rele(nome_rele, comando_ligar):
     # Em AUTOMATICO a automação é dona dos relés: um acionamento manual
     # brigaria com ela (ex: válvula religada/desligada no segundo seguinte)
     # ou ficaria ligado sem ninguém desligar (dosadoras). O backend já
-    # recusa; esta checagem cobre comandos publicados direto no broker.
+    # recusa; esta checagem é a segunda barreira, na própria placa.
     if CONFIG["modo_auto"]:
         print(f"[RELES] Comando ignorado em modo AUTOMATICO: {nome_rele} -> {acao}")
         _notificar_estado()
