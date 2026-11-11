@@ -51,11 +51,20 @@ def autenticar_dispositivo(
     return device
 
 
+from app import conexoes
 from app.mqtt_client import (
-    publicar_comando as _publicar_comando_real,
+    publicar_comando as _publicar_comando_mqtt,
     publicar_configuracao_modo as _publicar_configuracao_modo_real,
     publicar_configuracao_setpoints as _publicar_configuracao_setpoints_real,
 )
+
+
+def _publicar_comando_real(device_id: str, payload: dict) -> None:
+    """Migração MQTT → WebSocket: placa conectada pelo WebSocket recebe por
+    ele; as demais (firmware antigo) continuam recebendo pelo MQTT."""
+    if conexoes.enviar(device_id, payload):
+        return
+    _publicar_comando_mqtt(device_id, payload)
 
 
 def get_publicador_comando() -> Callable[[str, dict], None]:

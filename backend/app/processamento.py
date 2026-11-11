@@ -87,6 +87,13 @@ def processar_status(db: Session, device_id: str, payload: bytes) -> None:
     marcar_online(db, device_id, texto == "online")
 
 
+def marcar_todos_offline(db: Session) -> None:
+    """No startup não há nenhuma conexão WebSocket aberta: o online gravado
+    antes de um redeploy/reinício não vale mais."""
+    db.query(DeviceEstado).filter(DeviceEstado.online.is_(True)).update({"online": False})
+    db.commit()
+
+
 def _ultimo_log(db: Session, device_id: str, tipo: str) -> LogComando | None:
     return (
         db.query(LogComando)
@@ -125,3 +132,18 @@ def modo_operacao_atual(db: Session, device_id: str) -> str:
     if estado is not None and estado.modo is not None:
         return estado.modo
     return PADRAO_MODO_OPERACAO
+
+
+def mensagens_de_configuracao(db: Session, device_id: str) -> list[dict]:
+    """O que enviar à placa logo após ela conectar (substitui as mensagens
+    retidas do MQTT). Só vai o que o painel de fato configurou: sem nenhum
+    registro, a placa mantém a configuração local dela, como acontecia sem
+    mensagem retida no broker."""
+    mensagens = []
+    setpoints = setpoints_configurados(db, device_id)
+    if setpoints is not None:
+        mensagens.append({"tipo": "setpoints", **setpoints})
+    modo = modo_configurado(db, device_id)
+    if modo is not None:
+        mensagens.append({"tipo": "modo_operacao", "modo": modo})
+    return mensagens
