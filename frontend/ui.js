@@ -84,8 +84,9 @@ function tempoDesde(data) {
 // A placa envia telemetria a cada 60 s; acima disto o dado é tratado como antigo.
 const LIMITE_DADO_ANTIGO_MS = 5 * 60 * 1000;
 const PADRAO_SETPOINTS = { ph_min: 5.5, ph_max: 6.5, ce_alvo: 2.0 };
-// Sem setpoint de temperatura no sistema: faixa de referência para hidroponia.
-const FAIXA_TEMPERATURA = { min: 18, max: 26 };
+// Sem setpoint de temperatura no sistema: faixa de referência ajustada ao clima
+// local (Piauí), onde a solução fica naturalmente acima de 30 °C.
+const FAIXA_TEMPERATURA = { min: 20, max: 35 };
 
 const STATUS = {
     ok: { classe: 'ok', icone: 'ok' },
