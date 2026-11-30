@@ -48,7 +48,7 @@ async def loop_wdt():
 # MAPEAMENTO DE PINOS (Hardware Config)
 # ==========================================
 PINO_PH = 34
-PINO_RELE_TDS = 21  # Relay for TDS (0 = ON, 1 = OFF)
+PINO_RELE_TDS = 21  # Relé do TDS: acionado em nível ALTO (1 = ligado)
 PINO_ADC_TDS = 35
 PINO_NIVEL = 27     # Sensor de Nível (Chave Boia PH2 90 graus)
 
@@ -61,6 +61,11 @@ PIN_PH_DOWN = 13    # Bomba dosadora pH- (reduz pH)
 # Configuração Lógica dos Relés
 RELE_LIGADO = 0
 RELE_DESLIGADO = 1
+
+# O módulo do relé do TDS é acionado em nível alto, ao contrário dos relés dos
+# atuadores (confirmado em bancada em 23/11/2026: liga com GPIO21 = 1).
+RELE_TDS_LIGADO = 1
+RELE_TDS_DESLIGADO = 0
 
 # ==========================================
 # INICIALIZAÇÃO DO HARDWARE
@@ -89,8 +94,8 @@ if not MODO_SIMULACAO:
         adc_tds.atten(ADC.ATTN_11DB)
         adc_tds.width(ADC.WIDTH_12BIT)
         
-        # RELÉ DO TDS: Liga com 0, Desliga com 1
-        rele_tds = Pin(PINO_RELE_TDS, Pin.OUT, value=1) 
+        # RELÉ DO TDS: começa desligado (sensor sem energia)
+        rele_tds = Pin(PINO_RELE_TDS, Pin.OUT, value=RELE_TDS_DESLIGADO)
         
         # Inicializa os relés como saídas em estado DESLIGADO por segurança
         rele_motobomba = Pin(PIN_MOTOBOMBA, Pin.OUT, value=RELE_DESLIGADO)
@@ -225,7 +230,7 @@ def desligar_atuadores():
     for pino in (rele_motobomba, rele_valvula, rele_ph_up, rele_ph_down):
         _set_rele(pino, False)
     if rele_tds:
-        rele_tds.value(1)
+        rele_tds.value(RELE_TDS_DESLIGADO)
 
 
 def recarregar_config():
@@ -353,7 +358,7 @@ async def atualizar_leituras_cache():
                 
                 # REGRA 2: TDS DEVE estar desligado
                 if rele_tds:
-                    rele_tds.value(1) # 1 = DESLIGADO no Relé
+                    rele_tds.value(RELE_TDS_DESLIGADO)
                     
                 print("[SENSORS] Relé do TDS desativado. Aguardando 30s para estabilização da água...")
                 await asyncio.sleep(30)
@@ -397,7 +402,7 @@ async def atualizar_leituras_cache():
                 
                 # REGRA 1: RELÉ LIGADO apenas antes da leitura
                 if rele_tds:
-                    rele_tds.value(0) # 0 = LIGADO no Relé
+                    rele_tds.value(RELE_TDS_LIGADO)
                     
                 print("[SENSORS] Relé do TDS ativado. Aguardando 10s de estabilização (conforme snippet)...")
                 await asyncio.sleep(10)
@@ -408,7 +413,7 @@ async def atualizar_leituras_cache():
                     
                     # REGRA 1: RELÉ DESLIGADO imediatamente após leitura
                     if rele_tds:
-                        rele_tds.value(1) # 1 = DESLIGADO no Relé
+                        rele_tds.value(RELE_TDS_DESLIGADO)
                         
                     # Armazena os novos dados no Cache Global
                     CACHE_SENSORES["temperatura"] = round(temp_real, 1) if temp_real else CACHE_SENSORES["temperatura"]
@@ -420,7 +425,7 @@ async def atualizar_leituras_cache():
                         
                 elif MODO_SIMULACAO:
                     if rele_tds:
-                        rele_tds.value(1)
+                        rele_tds.value(RELE_TDS_DESLIGADO)
                     CACHE_SENSORES["ce"] = round(random.uniform(1.8, 2.2), 3)
                     CACHE_SENSORES["tds"] = round(CACHE_SENSORES["ce"] * 500, 0)
                     CACHE_SENSORES["temperatura"] = round(random.uniform(23.5, 25.0), 1)
@@ -451,7 +456,7 @@ async def atualizar_leituras_cache():
             print(f"[ERRO CRÍTICO] Falha na state machine de sensores: {e}")
             # Failsafe: garante todos os relés críticos desligados
             if rele_tds:
-                rele_tds.value(1)
+                rele_tds.value(RELE_TDS_DESLIGADO)
             _set_rele(rele_ph_up, False)
             _set_rele(rele_ph_down, False)
             await asyncio.sleep(5)
