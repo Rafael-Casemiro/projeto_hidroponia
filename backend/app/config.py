@@ -7,10 +7,6 @@ class Settings(BaseSettings):
     database_url: str
     jwt_secret: str
     jwt_expire_minutes: int = 1440
-    mqtt_host: str
-    mqtt_port: int = 8883
-    mqtt_username: str
-    mqtt_password: str
     cors_origins: str = "*"
 
 

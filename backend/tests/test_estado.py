@@ -25,7 +25,7 @@ def test_estado_sem_mensagens_do_dispositivo_retorna_nulos(client):
     assert resposta.json() == {"modo": None, "reles": None, "online": None, "atualizado_em": None}
 
 
-def test_estado_reportado_via_mqtt_aparece_na_api(client, db_session):
+def test_estado_reportado_aparece_na_api(client, db_session):
     from app.processamento import processar_estado
 
     token = _criar_usuario_e_obter_token(client)
@@ -76,7 +76,7 @@ def test_estado_de_device_desconhecido_e_ignorado(db_session):
     assert db_session.query(DeviceEstado).count() == 0
 
 
-def test_status_online_offline_reportado_via_mqtt(client, db_session):
+def test_status_online_offline_reportado(client, db_session):
     from app.processamento import processar_status
 
     token = _criar_usuario_e_obter_token(client)
@@ -103,13 +103,12 @@ def test_estado_sem_acesso_retorna_403(client):
 
 def test_comando_em_modo_automatico_retorna_409_sem_publicar(client):
     from app.main import app
-    from app.deps import get_publicador_comando, get_publicador_configuracao_modo
+    from app.deps import get_publicador_comando
 
     chamadas = []
     app.dependency_overrides[get_publicador_comando] = lambda: (
         lambda device_id, payload: chamadas.append((device_id, payload))
     )
-    app.dependency_overrides[get_publicador_configuracao_modo] = lambda: (lambda *args: None)
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)
@@ -127,13 +126,12 @@ def test_comando_em_modo_automatico_retorna_409_sem_publicar(client):
 
 def test_comando_volta_a_funcionar_apos_mudar_para_manual(client):
     from app.main import app
-    from app.deps import get_publicador_comando, get_publicador_configuracao_modo
+    from app.deps import get_publicador_comando
 
     chamadas = []
     app.dependency_overrides[get_publicador_comando] = lambda: (
         lambda device_id, payload: chamadas.append((device_id, payload))
     )
-    app.dependency_overrides[get_publicador_configuracao_modo] = lambda: (lambda *args: None)
 
     token = _criar_usuario_e_obter_token(client)
     device_id = _criar_device(client, token)

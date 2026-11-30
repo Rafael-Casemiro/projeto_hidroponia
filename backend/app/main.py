@@ -5,7 +5,6 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import Base, SessionLocal, engine
-from app.mqtt_client import iniciar_assinante_telemetria, parar_assinante_telemetria
 from app.processamento import marcar_todos_offline
 from app.routers import auth, devices, dispositivo_ws
 
@@ -21,9 +20,7 @@ async def lifespan(app: FastAPI):
         print(f"[STARTUP] Falha ao marcar dispositivos offline: {e}")
     finally:
         db.close()
-    iniciar_assinante_telemetria()
     yield
-    parar_assinante_telemetria()
 
 
 app = FastAPI(title="HydroPrecision Cloud API", lifespan=lifespan)

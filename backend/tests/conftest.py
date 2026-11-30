@@ -2,9 +2,6 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["JWT_SECRET"] = "test-secret-nao-usar-em-producao"
-os.environ["MQTT_HOST"] = "localhost"
-os.environ["MQTT_USERNAME"] = "test"
-os.environ["MQTT_PASSWORD"] = "test"
 
 import pytest
 from sqlalchemy import create_engine

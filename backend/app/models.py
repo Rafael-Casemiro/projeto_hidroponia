@@ -64,7 +64,7 @@ class LogComando(Base):
 
 
 class DeviceEstado(Base):
-    """Último estado reportado pelo próprio dispositivo via MQTT (modo e relés
+    """Último estado reportado pelo próprio dispositivo pelo WebSocket (modo e relés
     em devices/{id}/estado, online/offline em devices/{id}/status).
 
     Tabela própria em vez de colunas novas em `devices`: create_all só cria

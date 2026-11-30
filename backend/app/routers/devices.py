@@ -12,9 +12,8 @@ from app.deps import (
     exigir_nivel_admin,
     get_current_user,
     get_device_membership,
+    PlacaDesconectada,
     get_publicador_comando,
-    get_publicador_configuracao_modo,
-    get_publicador_configuracao_setpoints,
 )
 from app.models import Device, DeviceEstado, DeviceInvite, DeviceMember, Leitura, LogComando, User
 from app.schemas import (
@@ -180,11 +179,15 @@ def enviar_comando(
             "Dispositivo em modo AUTOMÁTICO: mude para MANUAL para acionar os relés.",
         )
 
-    # Publish MQTT command with error handling
     try:
         publicar(device_id, {"tipo": "rele", "rele": dados.rele, "acao": dados.acao})
+    except PlacaDesconectada:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Placa desconectada: o comando não foi entregue.",
+        )
     except Exception as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao enviar o comando à placa: {e}")
 
     # Log command with graceful failure (physical command was already sent)
     try:
@@ -276,7 +279,6 @@ def enviar_setpoints(
     usuario: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
-    publicar_configuracao: Callable[[str, dict], None] = Depends(get_publicador_configuracao_setpoints),
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
@@ -288,22 +290,14 @@ def enviar_setpoints(
         "intervalo_bomba": dados.intervalo_bomba,
     }
 
-    # Publish MQTT command with error handling
+    # Placa desconectada não é erro aqui: a configuração fica registrada no
+    # log_comandos e é enviada quando ela reconectar (mensagens_de_configuracao).
     try:
         publicar(device_id, payload)
+    except PlacaDesconectada:
+        pass
     except Exception as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
-
-    # Publica versão retida para sincronização no (re)connect do ESP32 —
-    # best-effort: o comando físico já foi enviado acima, isso é só para o
-    # dispositivo não perder o valor atual caso esteja/fique offline.
-    try:
-        publicar_configuracao(device_id, {
-            "ph_min": dados.ph_min, "ph_max": dados.ph_max,
-            "ce_alvo": dados.ce_alvo, "intervalo_bomba": dados.intervalo_bomba,
-        })
-    except Exception as e:
-        print(f"[MQTT] Falha ao publicar configuração retida de setpoints para {device_id}: {e}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao enviar a configuração à placa: {e}")
 
     # Log command with graceful failure (physical command was already sent)
     try:
@@ -323,7 +317,6 @@ def enviar_modo_operacao(
     usuario: User = Depends(get_current_user),
     db: Session = Depends(get_db),
     publicar: Callable[[str, dict], None] = Depends(get_publicador_comando),
-    publicar_configuracao: Callable[[str, dict], None] = Depends(get_publicador_configuracao_modo),
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
@@ -331,18 +324,14 @@ def enviar_modo_operacao(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Modo inválido. Use AUTOMATICO ou MANUAL.")
     payload = {"tipo": "modo_operacao", "modo": dados.modo}
 
-    # Publish MQTT command with error handling
+    # Placa desconectada não é erro aqui: a configuração fica registrada no
+    # log_comandos e é enviada quando ela reconectar (mensagens_de_configuracao).
     try:
         publicar(device_id, payload)
+    except PlacaDesconectada:
+        pass
     except Exception as e:
-        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao publicar comando via MQTT: {e}")
-
-    # Publica versão retida para sincronização no (re)connect do ESP32 —
-    # best-effort, mesmo raciocínio de enviar_setpoints.
-    try:
-        publicar_configuracao(device_id, {"modo": dados.modo})
-    except Exception as e:
-        print(f"[MQTT] Falha ao publicar configuração retida de modo_operacao para {device_id}: {e}")
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, f"Falha ao enviar a configuração à placa: {e}")
 
     # Log command with graceful failure (physical command was already sent)
     try:

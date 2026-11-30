@@ -1,6 +1,5 @@
 """Gravação do que a placa reporta (telemetria, estado, online/offline) e
-leitura da configuração em vigor — compartilhado pelo canal WebSocket e pelo
-MQTT enquanto os dois coexistem na migração."""
+leitura da configuração em vigor, usado pelo canal WebSocket das placas."""
 import json
 from datetime import datetime, timezone
 
@@ -15,7 +14,7 @@ PADRAO_MODO_OPERACAO = "MANUAL"
 
 
 def _validar(modelo: type[BaseModel], payload: bytes | str | dict) -> BaseModel:
-    """MQTT entrega o JSON cru; o WebSocket já entrega o dict decodificado."""
+    """Aceita o dict já decodificado pelo WebSocket ou o JSON cru."""
     if isinstance(payload, dict):
         return modelo.model_validate(payload)
     return modelo.model_validate_json(payload)
@@ -78,7 +77,7 @@ def marcar_online(db: Session, device_id: str, online: bool) -> None:
 
 
 def processar_status(db: Session, device_id: str, payload: bytes) -> None:
-    """Grava online/offline publicado pela placa via MQTT ("online" no
+    """Grava online/offline publicado pela placa ("online" no
     connect, "offline" pelo Last Will quando a conexão cai)."""
     texto = payload.decode("utf-8", "replace").strip()
     if texto not in ("online", "offline"):
@@ -98,7 +97,8 @@ def _ultimo_log(db: Session, device_id: str, tipo: str) -> LogComando | None:
     return (
         db.query(LogComando)
         .filter(LogComando.device_id == device_id, LogComando.rele == tipo)
-        .order_by(LogComando.timestamp.desc())
+        # id desempata registros com o mesmo horário (mudanças em sequência rápida)
+        .order_by(LogComando.timestamp.desc(), LogComando.id.desc())
         .first()
     )
 
@@ -135,8 +135,8 @@ def modo_operacao_atual(db: Session, device_id: str) -> str:
 
 
 def mensagens_de_configuracao(db: Session, device_id: str) -> list[dict]:
-    """O que enviar à placa logo após ela conectar (substitui as mensagens
-    retidas do MQTT). Só vai o que o painel de fato configurou: sem nenhum
+    """O que enviar à placa logo após ela conectar (no lugar das antigas
+    mensagens retidas do MQTT). Só vai o que o painel de fato configurou: sem nenhum
     registro, a placa mantém a configuração local dela, como acontecia sem
     mensagem retida no broker."""
     mensagens = []

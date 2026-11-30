@@ -52,28 +52,17 @@ def autenticar_dispositivo(
 
 
 from app import conexoes
-from app.mqtt_client import (
-    publicar_comando as _publicar_comando_mqtt,
-    publicar_configuracao_modo as _publicar_configuracao_modo_real,
-    publicar_configuracao_setpoints as _publicar_configuracao_setpoints_real,
-)
+
+
+class PlacaDesconectada(Exception):
+    """A placa não está conectada pelo WebSocket (ou o envio falhou)."""
 
 
 def _publicar_comando_real(device_id: str, payload: dict) -> None:
-    """Migração MQTT → WebSocket: placa conectada pelo WebSocket recebe por
-    ele; as demais (firmware antigo) continuam recebendo pelo MQTT."""
-    if conexoes.enviar(device_id, payload):
-        return
-    _publicar_comando_mqtt(device_id, payload)
+    """Envia a mensagem à placa pelo WebSocket dela."""
+    if not conexoes.enviar(device_id, payload):
+        raise PlacaDesconectada(device_id)
 
 
 def get_publicador_comando() -> Callable[[str, dict], None]:
     return _publicar_comando_real
-
-
-def get_publicador_configuracao_setpoints() -> Callable[[str, dict], None]:
-    return _publicar_configuracao_setpoints_real
-
-
-def get_publicador_configuracao_modo() -> Callable[[str, dict], None]:
-    return _publicar_configuracao_modo_real

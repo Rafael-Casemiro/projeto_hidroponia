@@ -34,7 +34,7 @@ async def iniciar_sistema():
     print(f"IP: {ip}")
     print("=========================================")
 
-    # Antes de qualquer task: loop_mqtt publica o estado inicial (com o modo)
+    # Antes de qualquer task: o canal da nuvem publica o estado inicial (com o modo)
     # e loop_automacao decide válvula/bomba a partir desta configuração.
     recarregar_config()
 

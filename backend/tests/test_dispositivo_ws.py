@@ -41,14 +41,6 @@ def _esperar_online(client, token, device_id, esperado):
     pytest.fail(f"online não chegou a {esperado}")
 
 
-@pytest.fixture()
-def mqtt_falso(monkeypatch):
-    """Registra o que cairia no fallback MQTT, sem tocar em broker real."""
-    chamadas = []
-    monkeypatch.setattr("app.deps._publicar_comando_mqtt", lambda device_id, payload: chamadas.append((device_id, payload)))
-    return chamadas
-
-
 @pytest.mark.parametrize("cabecalhos", [
     {"X-Device-Id": "CERTO", "X-Device-Secret": "0" * 64},
     {"X-Device-Id": "dev_naoexiste", "X-Device-Secret": "SECRET"},
@@ -73,18 +65,17 @@ def test_sem_configuracao_registrada_a_placa_so_recebe_pong(client):
         _sincronizar(ws)  # nenhuma mensagem de configuração antes do pong
 
 
-def test_configuracao_do_painel_e_enviada_ao_conectar(client, mqtt_falso):
-    from app.main import app
-    from app.deps import get_publicador_configuracao_modo, get_publicador_configuracao_setpoints
-
-    app.dependency_overrides[get_publicador_configuracao_setpoints] = lambda: (lambda *args: None)
-    app.dependency_overrides[get_publicador_configuracao_modo] = lambda: (lambda *args: None)
+def test_configuracao_do_painel_e_enviada_ao_conectar(client):
+    # Setpoints e modo salvos com a placa desconectada: o painel recebe 200
+    # e a placa recebe a configuração assim que conecta.
     token = _criar_usuario_e_obter_token(client)
     device_id, device_secret = _criar_device(client, token)
     cabecalho = {"Authorization": f"Bearer {token}"}
-    client.post(f"/api/devices/{device_id}/setpoints",
-                json={"ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20}, headers=cabecalho)
-    client.post(f"/api/devices/{device_id}/modo_operacao", json={"modo": "AUTOMATICO"}, headers=cabecalho)
+    resposta = client.post(f"/api/devices/{device_id}/setpoints",
+                           json={"ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20}, headers=cabecalho)
+    assert resposta.status_code == 200
+    resposta = client.post(f"/api/devices/{device_id}/modo_operacao", json={"modo": "AUTOMATICO"}, headers=cabecalho)
+    assert resposta.status_code == 200
 
     with _conectar(client, device_id, device_secret) as ws:
         assert ws.receive_json() == {
@@ -120,7 +111,7 @@ def test_online_enquanto_conectado_e_offline_ao_desconectar(client):
     _esperar_online(client, token, device_id, False)
 
 
-def test_comando_vai_pelo_websocket_quando_a_placa_esta_conectada(client, mqtt_falso):
+def test_comando_vai_pelo_websocket_quando_a_placa_esta_conectada(client):
     token = _criar_usuario_e_obter_token(client)
     device_id, device_secret = _criar_device(client, token)
 
@@ -133,10 +124,11 @@ def test_comando_vai_pelo_websocket_quando_a_placa_esta_conectada(client, mqtt_f
         )
         assert resposta.status_code == 200
         assert ws.receive_json() == {"tipo": "rele", "rele": "valvula", "acao": "ligar"}
-    assert mqtt_falso == []
 
 
-def test_comando_cai_no_mqtt_quando_a_placa_nao_esta_no_websocket(client, mqtt_falso):
+def test_comando_com_a_placa_desconectada_retorna_503_sem_registrar(client, db_session):
+    from app.models import LogComando
+
     token = _criar_usuario_e_obter_token(client)
     device_id, _ = _criar_device(client, token)
 
@@ -146,11 +138,11 @@ def test_comando_cai_no_mqtt_quando_a_placa_nao_esta_no_websocket(client, mqtt_f
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert resposta.status_code == 200
-    assert mqtt_falso == [(device_id, {"tipo": "rele", "rele": "valvula", "acao": "ligar"})]
+    assert resposta.status_code == 503
+    assert db_session.query(LogComando).filter_by(device_id=device_id).count() == 0
 
 
-def test_nova_conexao_da_mesma_placa_substitui_a_anterior(client, mqtt_falso):
+def test_nova_conexao_da_mesma_placa_substitui_a_anterior(client):
     token = _criar_usuario_e_obter_token(client)
     device_id, device_secret = _criar_device(client, token)
 
