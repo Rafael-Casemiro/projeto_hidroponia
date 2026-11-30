@@ -180,6 +180,14 @@ _tarefa_bomba = None
 DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
 DURACAO_DOSE_PH_SEGUNDOS = 3  # 3 s de dose por ciclo de ajuste
 
+# Válvula solenoide (reposição de água): fica aberta no máximo esse tempo por
+# evento de nível baixo. Se o nível não normalizar nesse prazo (boia presa,
+# falta de água na entrada), ela fecha e só reabre depois que a boia indicar
+# nível normal e baixar de novo.
+TEMPO_MAX_VALVULA_S = 120
+_valvula_aberta_em = None   # time.time() da abertura automática
+_valvula_bloqueada = False  # tempo máximo atingido neste evento de nível baixo
+
 # Configuração em vigor, lida do cultivo.json no boot e reaplicada na hora
 # em que uma mudança chega da nuvem (aplicar_configuracao) — antes era
 # relida a cada 60s pela máquina de estados, que ainda podia estar presa
@@ -294,6 +302,52 @@ async def rotina_acionar_bomba():
         rotina_bomba_andamento = False
 
 
+def _resetar_valvula():
+    global _valvula_aberta_em, _valvula_bloqueada
+    _valvula_aberta_em = None
+    _valvula_bloqueada = False
+
+
+def _controlar_valvula():
+    """Válvula solenoide no modo AUTOMATICO: abre com nível baixo, fecha
+    quando o nível normaliza ou após TEMPO_MAX_VALVULA_S aberta. Depois do
+    tempo máximo, só reabre quando a boia indicar nível normal e baixar de
+    novo (um acionamento por evento de nível baixo)."""
+    global _valvula_aberta_em, _valvula_bloqueada
+    if rele_valvula is None or sensor_nivel is None:
+        return
+    nivel_baixo = sensor_nivel.value() == 0
+    aberta = rele_valvula.value() == RELE_LIGADO
+
+    if not nivel_baixo:
+        _valvula_bloqueada = False
+        _valvula_aberta_em = None
+        if aberta:
+            _set_rele(rele_valvula, False)
+            print("[AUTOMAÇÃO] Válvula solenoide FECHADA - nível normalizado")
+        return
+
+    if _valvula_bloqueada:
+        if aberta:  # não deveria acontecer; garante o bloqueio
+            _set_rele(rele_valvula, False)
+        return
+
+    agora = time.time()
+    if not aberta:
+        _set_rele(rele_valvula, True)
+        _valvula_aberta_em = agora
+        print("[AUTOMAÇÃO] Válvula solenoide ABERTA - nível baixo")
+    elif _valvula_aberta_em is None:
+        _valvula_aberta_em = agora
+    elif agora - _valvula_aberta_em >= TEMPO_MAX_VALVULA_S:
+        _set_rele(rele_valvula, False)
+        _valvula_bloqueada = True
+        _valvula_aberta_em = None
+        print(f"[AUTOMAÇÃO] Válvula solenoide FECHADA - tempo máximo de "
+              f"{TEMPO_MAX_VALVULA_S // 60} min atingido com nível ainda baixo. "
+              "Só reabre depois que o nível normalizar.")
+
+
 async def loop_automacao():
     """Task própria (1s) para válvula por nível e ciclo da motobomba: antes
     isso rodava no topo da máquina de estados de sensores, que fica até
@@ -303,13 +357,7 @@ async def loop_automacao():
     while True:
         try:
             if CONFIG["modo_auto"]:
-                # Válvula solenoide: abre quando nível baixo, fecha quando OK
-                if rele_valvula is not None and sensor_nivel is not None:
-                    nivel_baixo = sensor_nivel.value() == 0
-                    if nivel_baixo != (rele_valvula.value() == RELE_LIGADO):
-                        _set_rele(rele_valvula, nivel_baixo)
-                        print("[AUTOMAÇÃO] Válvula solenoide " +
-                              ("ABERTA - nível baixo" if nivel_baixo else "FECHADA - nível normalizado"))
+                _controlar_valvula()
 
                 # Motobomba: dispara a cada intervalo_bomba minutos
                 agora = time.time()
@@ -319,6 +367,8 @@ async def loop_automacao():
                 ):
                     ultimo_acionamento_bomba = agora
                     _tarefa_bomba = asyncio.create_task(rotina_acionar_bomba())
+            else:
+                _resetar_valvula()
         except Exception as e:
             print(f"[AUTOMAÇÃO] Erro no loop de automação: {e}")
         await asyncio.sleep(1)
