@@ -15,7 +15,7 @@ from app.deps import (
     PlacaDesconectada,
     get_publicador_comando,
 )
-from app.models import Device, DeviceEstado, DeviceInvite, DeviceMember, Leitura, LogComando, User
+from app.models import Device, DeviceEstado, DeviceInvite, DeviceMember, EventoRele, Leitura, LogComando, User
 from app.schemas import (
     CriarDeviceRequest,
     ComandoRequest,
@@ -25,6 +25,7 @@ from app.schemas import (
     DeviceCriadoResponse,
     DeviceResponse,
     EstadoResponse,
+    EventoReleResponse,
     LeituraResponse,
     MembroResponse,
     TelemetriaRequest,
@@ -228,6 +229,25 @@ def listar_leituras(
         db.query(Leitura)
         .filter(Leitura.device_id == device_id)
         .order_by(Leitura.timestamp.desc())
+        .limit(limite)
+        .all()
+    )
+
+
+@router.get("/{device_id}/eventos_reles", response_model=list[EventoReleResponse])
+def listar_eventos_reles(
+    device_id: str,
+    limite: int = Query(50, ge=1, le=500),
+    usuario: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Histórico de acionamentos dos relés (automação, painel e limites de
+    segurança), do mais recente para o mais antigo."""
+    get_device_membership(device_id, usuario, db)
+    return (
+        db.query(EventoRele)
+        .filter(EventoRele.device_id == device_id)
+        .order_by(EventoRele.timestamp.desc(), EventoRele.id.desc())
         .limit(limite)
         .all()
     )

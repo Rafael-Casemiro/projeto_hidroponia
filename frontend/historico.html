@@ -67,6 +67,29 @@
             </div>
             <div id="historico-vazio" class="vazio" hidden></div>
         </section>
+
+        <section class="card historico-card eventos-card" aria-labelledby="titulo-eventos">
+            <div class="historico-barra">
+                <h2 class="card-titulo" id="titulo-eventos">Acionamentos dos atuadores</h2>
+                <p id="texto-eventos" class="texto-secundario" role="status">Carregando acionamentos…</p>
+            </div>
+            <div class="tabela-wrap" id="eventos-wrap">
+                <table class="tabela tabela-historico">
+                    <caption class="sr-only">Acionamentos dos atuadores, do mais recente para o mais antigo</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Data e hora</th>
+                            <th scope="col">Atuador</th>
+                            <th scope="col">Ação</th>
+                            <th scope="col">Origem</th>
+                            <th scope="col">Modo</th>
+                        </tr>
+                    </thead>
+                    <tbody id="corpo-eventos"></tbody>
+                </table>
+            </div>
+            <div id="eventos-vazio" class="vazio" hidden></div>
+        </section>
     </main>
 
     <script>
@@ -119,7 +142,7 @@
             vazio.querySelector('strong').textContent = titulo;
             vazio.querySelector('p').textContent = detalhe;
             vazio.hidden = false;
-            document.querySelector('.tabela-wrap').hidden = true;
+            document.querySelector('#tabela-historico').closest('.tabela-wrap').hidden = true;
         }
 
         async function carregarConfiguracao(deviceId) {
@@ -151,7 +174,7 @@
                 }
 
                 document.getElementById('historico-vazio').hidden = true;
-                document.querySelector('.tabela-wrap').hidden = false;
+                document.querySelector('#tabela-historico').closest('.tabela-wrap').hidden = false;
                 corpoTabela.innerHTML = leiturasAtuais.map(linhaLeitura).join('');
                 const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
                 textoContagem.textContent = `${leiturasAtuais.length} leituras · atualizado às ${agora}`;
@@ -159,6 +182,58 @@
                 console.error('Falha ao carregar histórico:', e);
                 textoContagem.textContent = 'Erro ao carregar';
                 mostrarVazio('Não foi possível carregar o histórico', 'Verifique sua conexão e toque em Atualizar.', true);
+            }
+        }
+
+        // ==========================================
+        // ACIONAMENTOS DOS ATUADORES
+        // ==========================================
+        const NOMES_RELES = {
+            motobomba: 'Motobomba', valvula: 'Válvula solenoide',
+            bomba_ph_up: 'Dosadora pH+', bomba_ph_down: 'Dosadora pH−',
+        };
+        const NOMES_ORIGEM = {
+            automacao: 'Automação', manual: 'Painel (manual)', limite_manual: 'Tempo máximo (manual)',
+            seguranca: 'Desligamento de segurança', inicializacao: 'Inicialização da placa',
+        };
+
+        function linhaEvento(evento) {
+            const acao = evento.rele === 'valvula'
+                ? (evento.ligado ? 'Aberta' : 'Fechada')
+                : (evento.ligado ? 'Ligada' : 'Desligada');
+            const modo = evento.modo === 'AUTOMATICO' ? 'Automático' : evento.modo === 'MANUAL' ? 'Manual' : '—';
+            return `
+                <tr>
+                    <th scope="row" data-rotulo="Data e hora" class="num">${formatarDataHora(lerDataApi(evento.timestamp))}</th>
+                    <td data-rotulo="Atuador">${escaparHtml(NOMES_RELES[evento.rele] || evento.rele)}</td>
+                    <td data-rotulo="Ação">${chipStatus({ nivel: evento.ligado ? 'ok' : 'neutro', rotulo: acao })}</td>
+                    <td data-rotulo="Origem">${escaparHtml(NOMES_ORIGEM[evento.origem] || '—')}</td>
+                    <td data-rotulo="Modo">${modo}</td>
+                </tr>`;
+        }
+
+        async function carregarEventos() {
+            const texto = document.getElementById('texto-eventos');
+            const vazio = document.getElementById('eventos-vazio');
+            const wrap = document.getElementById('eventos-wrap');
+            try {
+                const resposta = await apiFetch(`/api/devices/${obterDeviceId()}/eventos_reles?limite=50`);
+                if (!resposta.ok) throw new Error('HTTP ' + resposta.status);
+                const eventos = await resposta.json();
+                if (eventos.length === 0) {
+                    texto.textContent = 'Nenhum acionamento registrado';
+                    vazio.innerHTML = `${icone('historico')}<strong>Nenhum acionamento ainda</strong><p>Cada vez que a placa liga ou desliga um atuador, pela automação ou pelo painel, o registro aparece aqui.</p>`;
+                    vazio.hidden = false;
+                    wrap.hidden = true;
+                    return;
+                }
+                vazio.hidden = true;
+                wrap.hidden = false;
+                document.getElementById('corpo-eventos').innerHTML = eventos.map(linhaEvento).join('');
+                texto.textContent = `Últimos ${eventos.length} acionamentos`;
+            } catch (e) {
+                console.error('Falha ao carregar acionamentos:', e);
+                texto.textContent = 'Erro ao carregar os acionamentos';
             }
         }
 
@@ -188,11 +263,12 @@
             if (!deviceId) return;
             mostrarCarregando();
             await carregarConfiguracao(deviceId);
-            await carregarHistorico();
-            setInterval(carregarHistorico, 60000);
+            await Promise.all([carregarHistorico(), carregarEventos()]);
+            setInterval(() => { carregarHistorico(); carregarEventos(); }, 60000);
 
             const botaoAtualizar = document.getElementById('btn-atualizar');
-            botaoAtualizar.addEventListener('click', () => comCarregamento(botaoAtualizar, 'Atualizando…', carregarHistorico));
+            botaoAtualizar.addEventListener('click', () => comCarregamento(botaoAtualizar, 'Atualizando…',
+                () => Promise.all([carregarHistorico(), carregarEventos()])));
             document.getElementById('limite').addEventListener('change', () => { mostrarCarregando(); carregarHistorico(); });
             document.getElementById('btn-exportar').addEventListener('click', baixarCSV);
         })();

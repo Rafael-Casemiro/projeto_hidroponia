@@ -79,6 +79,28 @@ class DeviceEstado(Base):
     status_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class EventoRele(Base):
+    """Histórico de acionamentos dos relés, montado a partir das mudanças no
+    estado reportado pela placa: inclui o que a automação ligou e desligou
+    sozinha, que não passa pelo log_comandos (só comandos do painel).
+
+    O horário é o da chegada ao servidor (a placa não tem relógio de
+    verdade). Mudanças feitas com a placa offline não viram eventos
+    individuais: ao reconectar, só a diferença para o último estado conhecido
+    é registrada."""
+    __tablename__ = "eventos_reles"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    device_id: Mapped[str] = mapped_column(ForeignKey("devices.device_id"), nullable=False, index=True)
+    rele: Mapped[str] = mapped_column(String(50), nullable=False)
+    ligado: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    modo: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # "automacao" | "manual" | "limite_manual" | "seguranca" | "inicializacao";
+    # None em firmware que ainda não informa a origem.
+    origem: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_agora)
+
+
 class DeviceInvite(Base):
     __tablename__ = "device_invites"
 

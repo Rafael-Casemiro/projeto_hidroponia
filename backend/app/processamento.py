@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from app.models import Device, DeviceEstado, Leitura, LogComando
+from app.models import Device, DeviceEstado, EventoRele, Leitura, LogComando
 from app.schemas import EstadoReportado, TelemetriaRequest
 
 PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15}
@@ -48,6 +48,21 @@ def _obter_ou_criar_estado(db: Session, device_id: str) -> DeviceEstado | None:
     return estado
 
 
+def _registrar_eventos_reles(db: Session, device_id: str, reles_anteriores: str | None, dados: EstadoReportado) -> None:
+    """Um EventoRele por relé que mudou desde o último estado gravado. Sem
+    estado anterior (primeira mensagem da placa) não há com o que comparar."""
+    if not reles_anteriores:
+        return
+    try:
+        anteriores = json.loads(reles_anteriores)
+    except ValueError:
+        return
+    for rele, ligado in dados.reles.items():
+        if rele in anteriores and anteriores[rele] != ligado:
+            db.add(EventoRele(device_id=device_id, rele=rele, ligado=ligado,
+                              modo=dados.modo, origem=dados.origem))
+
+
 def processar_estado(db: Session, device_id: str, payload: bytes | str | dict) -> None:
     """Grava o modo e os relés reportados pela placa.
 
@@ -61,6 +76,7 @@ def processar_estado(db: Session, device_id: str, payload: bytes | str | dict) -
     estado = _obter_ou_criar_estado(db, device_id)
     if estado is None:
         return
+    _registrar_eventos_reles(db, device_id, estado.reles, dados)
     estado.modo = dados.modo
     estado.reles = json.dumps(dados.reles)
     estado.estado_em = datetime.now(timezone.utc)

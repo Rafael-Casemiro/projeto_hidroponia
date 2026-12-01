@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 NomeRele = Literal["motobomba", "valvula", "bomba_ph_up", "bomba_ph_down"]
 ModoOperacao = Literal["AUTOMATICO", "MANUAL"]
+OrigemMudanca = Literal["automacao", "manual", "limite_manual", "seguranca", "inicializacao"]
 
 
 class RegistrarUsuarioRequest(BaseModel):
@@ -96,6 +97,18 @@ class EstadoReportado(BaseModel):
     """Estado (modo + relés) reportado pelo ESP32."""
     modo: ModoOperacao
     reles: dict[NomeRele, bool]
+    # O que causou a última mudança de relé (firmware a partir de 30/11/2026).
+    origem: OrigemMudanca | None = None
+
+
+class EventoReleResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    timestamp: datetime
+    rele: str
+    ligado: bool
+    modo: str | None
+    origem: str | None
 
 
 class EstadoResponse(BaseModel):

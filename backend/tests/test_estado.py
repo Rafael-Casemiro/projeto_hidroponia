@@ -163,3 +163,58 @@ def test_comando_com_rele_desconhecido_retorna_422(client):
     )
 
     assert resposta.status_code == 422
+
+
+def test_mudancas_de_rele_viram_eventos_no_historico(client, db_session):
+    from app.processamento import processar_estado
+
+    token = _criar_usuario_e_obter_token(client, email="eventos@example.com")
+    device_id = _criar_device(client, token)
+    desligados = {nome: False for nome in _RELES}
+
+    # Primeiro estado: sem anterior para comparar, nenhum evento.
+    processar_estado(db_session, device_id, {"modo": "AUTOMATICO", "reles": desligados})
+    # A automação abre a válvula e depois fecha.
+    processar_estado(db_session, device_id,
+                     {"modo": "AUTOMATICO", "reles": {**desligados, "valvula": True}, "origem": "automacao"})
+    processar_estado(db_session, device_id,
+                     {"modo": "AUTOMATICO", "reles": desligados, "origem": "automacao"})
+    # Estado repetido não gera evento.
+    processar_estado(db_session, device_id, {"modo": "AUTOMATICO", "reles": desligados})
+
+    resposta = client.get(f"/api/devices/{device_id}/eventos_reles", headers={"Authorization": f"Bearer {token}"})
+
+    assert resposta.status_code == 200
+    eventos = resposta.json()
+    assert [(e["rele"], e["ligado"], e["origem"]) for e in eventos] == [
+        ("valvula", False, "automacao"),
+        ("valvula", True, "automacao"),
+    ]
+    assert all(e["modo"] == "AUTOMATICO" for e in eventos)
+
+
+def test_estado_sem_origem_continua_aceito(client, db_session):
+    from app.processamento import processar_estado
+
+    token = _criar_usuario_e_obter_token(client, email="sem-origem@example.com")
+    device_id = _criar_device(client, token)
+    desligados = {nome: False for nome in _RELES}
+
+    processar_estado(db_session, device_id, {"modo": "MANUAL", "reles": desligados})
+    processar_estado(db_session, device_id, {"modo": "MANUAL", "reles": {**desligados, "motobomba": True}})
+
+    eventos = client.get(f"/api/devices/{device_id}/eventos_reles",
+                         headers={"Authorization": f"Bearer {token}"}).json()
+    assert eventos == [{"timestamp": eventos[0]["timestamp"], "rele": "motobomba", "ligado": True,
+                        "modo": "MANUAL", "origem": None}]
+
+
+def test_eventos_reles_sem_acesso_retorna_403(client):
+    token_dono = _criar_usuario_e_obter_token(client, email="dono-eventos@example.com")
+    device_id = _criar_device(client, token_dono)
+    token_outro = _criar_usuario_e_obter_token(client, email="outro-eventos@example.com")
+
+    resposta = client.get(f"/api/devices/{device_id}/eventos_reles",
+                          headers={"Authorization": f"Bearer {token_outro}"})
+
+    assert resposta.status_code == 403

@@ -114,3 +114,19 @@
           letter-spacing: 0.06em;
      }
 }
+
+/* Acionamentos dos atuadores (segunda tabela da página) */
+.eventos-card {
+     margin-top: var(--sp-5);
+}
+
+.eventos-card .card-titulo {
+     margin: 0;
+}
+
+#texto-eventos {
+     flex: 1;
+     font-size: var(--fs-14);
+     min-width: 160px;
+     text-align: right;
+}
