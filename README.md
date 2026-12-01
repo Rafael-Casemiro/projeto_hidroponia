@@ -50,6 +50,9 @@ Os relés são acionados em nível baixo (`0` = ligado).
   compensação de temperatura e calibração por faixas.
 - Nível do reservatório em tempo real.
 - Telemetria enviada ao backend a cada minuto e guardada no histórico.
+- Sem servidor (Wi-Fi ou backend fora), a placa guarda até 50 leituras
+  (~1 h) e envia todas ao reconectar; o backend grava cada uma no horário em
+  que foi feita. Leituras guardadas se perdem se a placa reiniciar.
 
 **Automação (modo AUTOMÁTICO)**
 - Válvula solenoide abre quando o nível está baixo e fecha quando normaliza,

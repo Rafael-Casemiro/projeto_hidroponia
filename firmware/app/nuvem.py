@@ -20,6 +20,9 @@ _ultimo_ping = 0
 _ultimo_dado_recebido = 0
 _telemetria_pendente = None
 _estado_pendente = None
+# Leituras feitas sem servidor: (time.ticks_ms() da leitura, dados), da mais
+# antiga para a mais nova. Enviadas ao reconectar, com o atraso de cada uma.
+_fila_offline = []
 
 _TIMEOUT_MS = 10000          # prazo para ler/escrever UMA mensagem inteira
 _INTERVALO_PING_S = 30       # o backend encerra a conexão após 90s sem mensagens
@@ -30,6 +33,10 @@ _FALHAS_MEMORIA_PARA_REBOOT = 3
 _LIMITE_SEM_NUVEM_S = 3600   # último recurso: 1h sem servidor (Wi-Fi ou backend)
 _INTERVALO_RECONECTAR_WIFI_S = 60
 _INTERVALO_LOG_MEMORIA_S = 300
+# Leituras guardadas sem servidor: ~1 h de telemetria (uma a cada ~80 s),
+# que é o tempo até o reinício de último recurso. Acima disso, descarta as
+# mais antigas. Cada leitura ocupa poucas centenas de bytes.
+_MAX_FILA_OFFLINE = 50
 
 # Erros que o próprio socket usa para dizer "agora não, tente de novo":
 # EAGAIN, ETIMEDOUT, EINPROGRESS e MBEDTLS_ERR_SSL_WANT_READ/WANT_WRITE.
@@ -432,12 +439,20 @@ async def _verificar_mensagens():
 def publicar_telemetria(dados):
     """Agenda a leitura atual para envio ao backend.
 
-    Não faz I/O: só guarda a leitura mais recente, e loop_nuvem — o único
-    dono do socket — a envia quando houver conexão. Assim a máquina de
-    estados dos sensores nunca espera pela rede, duas mensagens nunca são
-    escritas intercaladas no mesmo socket e, sem conexão, a memória usada
-    fica limitada a uma única leitura (a mais nova substitui a anterior)."""
+    Não faz I/O: loop_nuvem — o único dono do socket — envia quando houver
+    conexão. Assim a máquina de estados dos sensores nunca espera pela rede
+    e duas mensagens nunca são escritas intercaladas no mesmo socket.
+
+    Conectado: guarda só a leitura mais recente (a mais nova substitui a
+    anterior). Sem servidor: guarda cada leitura na fila offline, com o
+    instante em que foi feita, até _MAX_FILA_OFFLINE; ao reconectar, todas
+    são enviadas com o atraso, e o backend grava cada uma no horário certo."""
     global _telemetria_pendente
+    if _sock is None:
+        _fila_offline.append((time.ticks_ms(), dados))
+        if len(_fila_offline) > _MAX_FILA_OFFLINE:
+            _fila_offline.pop(0)
+        return
     _telemetria_pendente = dados
 
 
@@ -462,6 +477,17 @@ async def _enviar_estado_pendente():
     await _enviar_json("estado", dados)
     if _estado_pendente is dados:
         _estado_pendente = None
+
+
+async def _enviar_leitura_da_fila():
+    """Envia a leitura mais antiga da fila offline, com "atraso_s" (há
+    quantos segundos foi feita). Só sai da fila depois de enviada."""
+    momento, dados = _fila_offline[0]
+    dados["atraso_s"] = max(0, time.ticks_diff(time.ticks_ms(), momento) // 1000)
+    await _enviar_json("telemetria", dados)
+    _fila_offline.pop(0)
+    print("[NUVEM] Leitura guardada enviada (feita há %d s); restam %d."
+          % (dados["atraso_s"], len(_fila_offline)))
 
 
 async def _enviar_telemetria_pendente():
@@ -587,6 +613,8 @@ async def loop_nuvem():
             await _verificar_mensagens()
             if _estado_pendente is not None:
                 await _enviar_estado_pendente()
+            if _fila_offline:
+                await _enviar_leitura_da_fila()  # uma por volta do laço
             if _telemetria_pendente is not None:
                 await _enviar_telemetria_pendente()
             if time.time() - _ultimo_ping >= _INTERVALO_PING_S:
