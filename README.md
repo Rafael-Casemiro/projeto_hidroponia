@@ -45,7 +45,7 @@ Os relés são acionados em nível baixo (`0` = ligado).
 ## Funcionalidades
 
 **Monitoramento**
-- pH a cada 5 minutos (com o sensor de TDS desligado, para não interferir).
+- pH a cada 15 minutos (com o sensor de TDS desligado, para não interferir).
 - TDS, condutividade elétrica (CE) e temperatura a cada minuto, com
   compensação de temperatura e calibração por faixas.
 - Nível do reservatório em tempo real.

@@ -384,7 +384,7 @@ async def atualizar_leituras_cache():
     # Delay de boot para rede estabilizar
     await asyncio.sleep(10)
     
-    INTERVALO_PH = 300  # 15 minutos em segundos
+    INTERVALO_PH = 900  # 15 minutos em segundos
     INTERVALO_TDS = 60  # 1 minuto em segundos
 
     ultimo_ts_ph = 0
