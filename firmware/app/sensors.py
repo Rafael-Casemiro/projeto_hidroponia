@@ -188,6 +188,17 @@ TEMPO_MAX_VALVULA_S = 120
 _valvula_aberta_em = None   # time.time() da abertura automática
 _valvula_bloqueada = False  # tempo máximo atingido neste evento de nível baixo
 
+# Modo MANUAL: tempo máximo que cada atuador fica ligado por um comando do
+# painel. A contagem é local, então vale mesmo se o Wi-Fi ou o servidor
+# caírem com um relé ligado (o painel deixaria de alcançar a placa).
+TEMPO_MAX_MANUAL_S = {
+    "bomba_ph_up": 10,
+    "bomba_ph_down": 10,
+    "valvula": 120,
+    "motobomba": 300,
+}
+_ligado_manual_em = {}  # nome do relé -> time.time() do comando de ligar
+
 # Configuração em vigor, lida do cultivo.json no boot e reaplicada na hora
 # em que uma mudança chega da nuvem (aplicar_configuracao) — antes era
 # relida a cada 60s pela máquina de estados, que ainda podia estar presa
@@ -207,6 +218,12 @@ _RELES_NOMEADOS = (
 )
 
 
+# O que causou a última mudança de relé: vai junto do estado para o backend
+# montar o histórico de acionamentos ("automacao", "manual",
+# "limite_manual", "seguranca" ou "inicializacao").
+_origem_mudanca = "inicializacao"
+
+
 def estado_atual():
     """Modo e relés como estão de fato na placa — enviado ao backend
     para o painel mostrar o estado real."""
@@ -215,28 +232,32 @@ def estado_atual():
     for nome, variavel in _RELES_NOMEADOS:
         pino = modulo[variavel]
         reles[nome] = bool(pino) and pino.value() == RELE_LIGADO
-    return {"modo": "AUTOMATICO" if CONFIG["modo_auto"] else "MANUAL", "reles": reles}
+    return {"modo": "AUTOMATICO" if CONFIG["modo_auto"] else "MANUAL", "reles": reles,
+            "origem": _origem_mudanca}
 
 
 def _notificar_estado():
     telemetria.enviar_estado(estado_atual())
 
 
-def _set_rele(pino, ligado):
+def _set_rele(pino, ligado, origem="automacao"):
     """Único ponto de escrita dos 4 relés de atuadores: avisa a nuvem
     quando o estado muda (comando manual, automação ou failsafe)."""
+    global _origem_mudanca
     if not pino:
         return
     novo = RELE_LIGADO if ligado else RELE_DESLIGADO
     if pino.value() != novo:
         pino.value(novo)
+        _origem_mudanca = origem
         _notificar_estado()
 
 
 def desligar_atuadores():
     """Coloca todos os relés em estado seguro (reboot deliberado, troca de modo)."""
     for pino in (rele_motobomba, rele_valvula, rele_ph_up, rele_ph_down):
-        _set_rele(pino, False)
+        _set_rele(pino, False, "seguranca")
+    _ligado_manual_em.clear()
     if rele_tds:
         rele_tds.value(RELE_TDS_DESLIGADO)
 
@@ -348,6 +369,25 @@ def _controlar_valvula():
               "Só reabre depois que o nível normalizar.")
 
 
+def _verificar_limites_manuais():
+    """Modo MANUAL: desliga o atuador que passou do tempo máximo desde o
+    comando de ligar do painel (TEMPO_MAX_MANUAL_S)."""
+    if not _ligado_manual_em:
+        return
+    agora = time.time()
+    pinos = {"motobomba": rele_motobomba, "valvula": rele_valvula,
+             "bomba_ph_up": rele_ph_up, "bomba_ph_down": rele_ph_down}
+    for nome, ligado_em in list(_ligado_manual_em.items()):
+        pino = pinos[nome]
+        if not pino or pino.value() != RELE_LIGADO:
+            del _ligado_manual_em[nome]  # já desligado por outro caminho
+        elif agora - ligado_em >= TEMPO_MAX_MANUAL_S[nome]:
+            del _ligado_manual_em[nome]
+            _set_rele(pino, False, "limite_manual")
+            print(f"[RELES] {nome} desligado: tempo máximo do modo manual "
+                  f"({TEMPO_MAX_MANUAL_S[nome]} s) atingido.")
+
+
 async def loop_automacao():
     """Task própria (1s) para válvula por nível e ciclo da motobomba: antes
     isso rodava no topo da máquina de estados de sensores, que fica até
@@ -369,6 +409,7 @@ async def loop_automacao():
                     _tarefa_bomba = asyncio.create_task(rotina_acionar_bomba())
             else:
                 _resetar_valvula()
+                _verificar_limites_manuais()
         except Exception as e:
             print(f"[AUTOMAÇÃO] Erro no loop de automação: {e}")
         await asyncio.sleep(1)
@@ -507,8 +548,8 @@ async def atualizar_leituras_cache():
             # Failsafe: garante todos os relés críticos desligados
             if rele_tds:
                 rele_tds.value(RELE_TDS_DESLIGADO)
-            _set_rele(rele_ph_up, False)
-            _set_rele(rele_ph_down, False)
+            _set_rele(rele_ph_up, False, "seguranca")
+            _set_rele(rele_ph_down, False, "seguranca")
             await asyncio.sleep(5)
 
 def obter_nivel_str():
@@ -595,7 +636,12 @@ def acionar_rele(nome_rele, comando_ligar):
         _notificar_estado()
         return False, "Dispositivo em modo AUTOMATICO."
 
-    _set_rele(pino, comando_ligar)
+    _set_rele(pino, comando_ligar, "manual")
+    if comando_ligar:
+        # Um novo "ligar" com o relé já ligado não estende o prazo.
+        _ligado_manual_em.setdefault(nome_rele, time.time())
+    else:
+        _ligado_manual_em.pop(nome_rele, None)
     _notificar_estado()  # confirma ao painel mesmo se o relé já estava assim
     print(f"[RELES] Comando recebido: {nome_rele} -> {acao}")
 

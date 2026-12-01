@@ -57,11 +57,17 @@ Os relés são acionados em nível baixo (`0` = ligado).
   prazo, ela só reabre depois que a boia indicar nível normal de novo.
 - Motobomba liga por 5 minutos a cada intervalo configurado (padrão: 15 min).
 - Após cada leitura de pH fora da faixa configurada, a bomba dosadora
-  correspondente é acionada por 3 segundos — só se o nível de água estiver OK.
+  correspondente é acionada por 2 segundos — só se o nível de água estiver OK.
 
 **Controle remoto (painel)**
 - Acionamento manual dos relés (permitido só no modo MANUAL; no AUTOMÁTICO a
-  automação é dona dos relés).
+  automação é dona dos relés). Cada atuador ligado pelo painel desliga sozinho
+  após um tempo máximo (dosadoras 10 s, válvula 2 min, motobomba 5 min),
+  contado na própria placa: vale mesmo se o Wi-Fi ou o servidor caírem.
+- Histórico de acionamentos dos atuadores (automação, painel e limites de
+  segurança), na tela Histórico.
+- Visualizadores veem o modo, os atuadores e os setpoints, mas os controles
+  ficam desabilitados para eles (e o backend recusa as alterações).
 - Troca de modo e ajuste dos setpoints (pH mínimo/máximo, CE alvo, intervalo
   da bomba), aplicados na placa na hora.
 - Estado real dos relés e indicação online/offline da placa.
@@ -78,7 +84,7 @@ Mensagens são objetos JSON com um campo `tipo`:
 | Direção | `tipo` | Conteúdo |
 |---|---|---|
 | placa → backend | `telemetria` | `ph`, `ce`, `tds`, `temperatura`, `nivel` |
-| placa → backend | `estado` | `modo` e estado de cada relé |
+| placa → backend | `estado` | `modo`, estado de cada relé e `origem` da última mudança |
 | placa → backend | `ping` | a cada 30 s (o backend responde `pong`) |
 | backend → placa | `setpoints` | logo após conectar e quando o painel altera |
 | backend → placa | `modo_operacao` | logo após conectar e quando o painel altera |
