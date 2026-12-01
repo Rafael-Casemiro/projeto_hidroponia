@@ -1,7 +1,7 @@
 """Gravação do que a placa reporta (telemetria, estado, online/offline) e
 leitura da configuração em vigor, usado pelo canal WebSocket das placas."""
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
@@ -20,6 +20,14 @@ def _validar(modelo: type[BaseModel], payload: bytes | str | dict) -> BaseModel:
     return modelo.model_validate_json(payload)
 
 
+def nova_leitura(device_id: str, dados: TelemetriaRequest) -> Leitura:
+    """Leitura com o horário em que foi feita: agora, ou agora menos o
+    atraso informado pela placa para leituras guardadas durante uma queda."""
+    agora = datetime.now(timezone.utc)
+    momento = agora - timedelta(seconds=dados.atraso_s) if dados.atraso_s else agora
+    return Leitura(device_id=device_id, timestamp=momento, **dados.model_dump(exclude={"atraso_s"}))
+
+
 def processar_telemetria(db: Session, device_id: str, payload: bytes | str | dict) -> None:
     try:
         dados = _validar(TelemetriaRequest, payload)
@@ -30,7 +38,7 @@ def processar_telemetria(db: Session, device_id: str, payload: bytes | str | dic
     if device is None:
         print(f"[DISPOSITIVO] Telemetria recebida de device desconhecido: {device_id}")
         return
-    db.add(Leitura(device_id=device_id, **dados.model_dump()))
+    db.add(nova_leitura(device_id, dados))
     device.ultimo_visto_em = datetime.now(timezone.utc)
     db.commit()
 

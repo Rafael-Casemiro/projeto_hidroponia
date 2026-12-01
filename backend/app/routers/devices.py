@@ -210,8 +210,7 @@ def receber_telemetria(
 ):
     if device.device_id != device_id:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Credenciais não correspondem ao dispositivo da URL.")
-    leitura = Leitura(device_id=device_id, **dados.model_dump())
-    db.add(leitura)
+    db.add(processamento.nova_leitura(device_id, dados))
     device.ultimo_visto_em = datetime.now(timezone.utc)
     db.commit()
     return {"sucesso": True}

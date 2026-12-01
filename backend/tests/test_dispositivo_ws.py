@@ -161,3 +161,38 @@ def test_nova_conexao_da_mesma_placa_substitui_a_anterior(client):
             assert nova.receive_json() == {"tipo": "rele", "rele": "motobomba", "acao": "desligar"}
             # o fim da conexão antiga não pode marcar a placa como offline
             _esperar_online(client, token, device_id, True)
+
+
+def test_leituras_guardadas_durante_queda_recebem_o_horario_em_que_foram_feitas(client):
+    from datetime import datetime, timedelta, timezone
+
+    token = _criar_usuario_e_obter_token(client)
+    device_id, device_secret = _criar_device(client, token)
+
+    with _conectar(client, device_id, device_secret) as ws:
+        # Duas leituras feitas durante a queda (há 20 min e há 10 min) e a atual.
+        ws.send_json({"tipo": "telemetria", "ph": 6.0, "temperatura": 30.0, "nivel": "CHEIO", "atraso_s": 1200})
+        ws.send_json({"tipo": "telemetria", "ph": 6.1, "temperatura": 30.5, "nivel": "CHEIO", "atraso_s": 600})
+        ws.send_json({"tipo": "telemetria", "ph": 6.2, "temperatura": 31.0, "nivel": "CHEIO"})
+        _sincronizar(ws)
+
+    leituras = client.get(f"/api/devices/{device_id}/leituras",
+                          headers={"Authorization": f"Bearer {token}"}).json()
+    assert [l["ph"] for l in leituras] == [6.2, 6.1, 6.0]  # mais recente primeiro
+    agora = datetime.now(timezone.utc)
+    horarios = [datetime.fromisoformat(l["timestamp"]).replace(tzinfo=timezone.utc) for l in leituras]
+    for horario, atraso in zip(horarios, (0, 600, 1200)):
+        assert abs((agora - horario) - timedelta(seconds=atraso)) < timedelta(seconds=30)
+
+
+def test_atraso_invalido_descarta_a_leitura(client):
+    token = _criar_usuario_e_obter_token(client)
+    device_id, device_secret = _criar_device(client, token)
+
+    with _conectar(client, device_id, device_secret) as ws:
+        ws.send_json({"tipo": "telemetria", "ph": 6.0, "atraso_s": -5})
+        _sincronizar(ws)
+
+    leituras = client.get(f"/api/devices/{device_id}/leituras",
+                          headers={"Authorization": f"Bearer {token}"}).json()
+    assert leituras == []

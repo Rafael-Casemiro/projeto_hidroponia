@@ -56,6 +56,10 @@ class TelemetriaRequest(BaseModel):
     tds: float | None = None
     temperatura: float | None = None
     nivel: str | None = None
+    # Leitura guardada pela placa enquanto estava sem servidor: há quantos
+    # segundos ela foi feita (a placa não tem relógio de verdade, então o
+    # horário é calculado na chegada). None = leitura atual.
+    atraso_s: int | None = Field(default=None, ge=0, le=86400)
 
 
 class LeituraResponse(BaseModel):
