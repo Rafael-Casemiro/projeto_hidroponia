@@ -170,7 +170,7 @@ CACHE_SENSORES = {
 rotina_bomba_andamento = False
 # True enquanto uma bomba dosadora de pH está ligada: nuvem não inicia
 # uma reconexão (DNS/TLS bloqueiam o event loop por alguns segundos, o que
-# esticaria a dose de 3s) nem reinicia a placa nesse intervalo.
+# esticaria a dose de pH) nem reinicia a placa nesse intervalo.
 dose_ph_em_andamento = False
 # None = nenhum ciclo ainda desde o boot/entrada no modo automático: o
 # primeiro ciclo começa na hora. (Com 0, o relógio do ESP32 — que começa
@@ -178,7 +178,7 @@ dose_ph_em_andamento = False
 ultimo_acionamento_bomba = None
 _tarefa_bomba = None
 DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
-DURACAO_DOSE_PH_SEGUNDOS = 3  # 3 s de dose por ciclo de ajuste
+DURACAO_DOSE_PH_SEGUNDOS = 2  # 2 s de dose por ciclo de ajuste
 
 # Válvula solenoide (reposição de água): fica aberta no máximo esse tempo por
 # evento de nível baixo. Se o nível não normalizar nesse prazo (boia presa,
