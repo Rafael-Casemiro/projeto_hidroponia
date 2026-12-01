@@ -31,6 +31,11 @@
             </div>
         </div>
 
+        <div class="aviso aviso-info" id="aviso-visualizador" hidden>
+            <svg class="icon" aria-hidden="true"><use href="#i-cadeado"/></svg>
+            <p>Você é visualizador desta placa: pode acompanhar o modo, os atuadores e os setpoints, mas só um administrador pode alterá-los.</p>
+        </div>
+
         <div class="controle-grid">
             <div class="controle-coluna">
                 <!-- Modo de Operação -->
@@ -40,7 +45,7 @@
                         <button type="button" role="radio" id="btn-manual" data-modo="MANUAL" aria-checked="true">Manual</button>
                         <button type="button" role="radio" id="btn-auto" data-modo="AUTOMATICO" aria-checked="false" tabindex="-1">Automático</button>
                     </div>
-                    <p id="modo-desc" class="card-descricao">Você liga e desliga cada atuador abaixo.</p>
+                    <p id="modo-desc" class="card-descricao">Você liga e desliga cada atuador abaixo. Por segurança, cada um desliga sozinho depois de um tempo máximo: dosadoras 10 s, válvula 2 min, motobomba 5 min.</p>
                 </section>
 
                 <!-- Atuadores -->
@@ -145,6 +150,10 @@
     </main>
 
     <script>
+        // Mesmos limites de TEMPO_MAX_MANUAL_S no firmware (app/sensors.py).
+        const TEXTO_MODO_MANUAL = 'Você liga e desliga cada atuador abaixo. Por segurança, cada um desliga sozinho '
+            + 'depois de um tempo máximo: dosadoras 10 s, válvula 2 min, motobomba 5 min.';
+
         const ROTULOS_ESTADO = {
             valvula: ['Fechada', 'Aberta'],
             padrao: ['Desligada', 'Ligada'],
@@ -162,9 +171,35 @@
             });
             document.getElementById('modo-desc').textContent = isAuto
                 ? 'A motobomba cicla no intervalo configurado e a válvula abre ou fecha pelo sensor de nível.'
-                : 'Você liga e desliga cada atuador abaixo.';
+                : TEXTO_MODO_MANUAL;
             document.getElementById('aviso-automatico').hidden = !isAuto;
-            document.querySelectorAll('.switch').forEach(sw => { sw.disabled = isAuto; });
+            document.querySelectorAll('.switch').forEach(sw => { sw.disabled = isAuto || somenteLeitura; });
+        }
+
+        // ==========================================
+        // PERMISSÃO (ADMINISTRADOR x VISUALIZADOR)
+        // ==========================================
+        // O backend já recusa as alterações de um visualizador (HTTP 403);
+        // aqui os controles ficam desabilitados para ele nem tentar.
+        let somenteLeitura = false;
+
+        function aplicarSomenteLeitura() {
+            somenteLeitura = true;
+            document.getElementById('aviso-visualizador').hidden = false;
+            document.querySelectorAll('#modo-control button, .switch, #form-setpoints input, #saveSetpoints')
+                .forEach(el => { el.disabled = true; });
+        }
+
+        async function carregarPermissao(deviceId) {
+            try {
+                const resposta = await apiFetch('/api/devices');
+                if (!resposta.ok) return;
+                const dispositivos = await resposta.json();
+                const atual = dispositivos.find(d => d.device_id === deviceId);
+                if (atual && atual.nivel !== 'admin') aplicarSomenteLeitura();
+            } catch (e) {
+                console.error('Erro ao consultar a permissão no dispositivo:', e);
+            }
         }
 
         // ==========================================
@@ -232,7 +267,7 @@
         }
 
         function atualizarEstadoEmBreve() {
-            // A placa confirma em ~1-2s (comando via MQTT + estado de volta)
+            // A placa confirma em ~1-2s (comando pelo WebSocket + estado de volta)
             setTimeout(atualizarEstado, 1000);
             setTimeout(atualizarEstado, 2500);
         }
@@ -260,7 +295,7 @@
                 console.error('Erro ao alterar modo:', e);
                 toast('Sem conexão com o servidor. O modo não foi alterado.', 'erro');
             } finally {
-                botoes.forEach(b => { b.disabled = false; });
+                botoes.forEach(b => { b.disabled = somenteLeitura; });
             }
         }
 
@@ -392,6 +427,7 @@
             const deviceId = await garantirDispositivo();
             if (!deviceId) return;
 
+            await carregarPermissao(deviceId);
             carregarConfiguracaoAtual();
             atualizarEstado();
             setInterval(atualizarEstado, INTERVALO_ESTADO_MS);
@@ -407,7 +443,7 @@
                 });
                 // Setas alternam entre as opções (padrão de radiogroup)
                 botao.addEventListener('keydown', e => {
-                    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                    if (somenteLeitura || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
                     e.preventDefault();
                     const outro = botoesModo.find(b => b !== botao);
                     outro.focus();

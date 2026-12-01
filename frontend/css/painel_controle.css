@@ -79,3 +79,7 @@
           grid-template-columns: 1fr;
      }
 }
+
+#aviso-visualizador {
+     margin-bottom: var(--sp-4);
+}
