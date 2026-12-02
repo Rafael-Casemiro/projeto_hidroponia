@@ -177,12 +177,13 @@ rotina_bomba_andamento = False
 # uma reconexão (DNS/TLS bloqueiam o event loop por alguns segundos, o que
 # esticaria a dose de pH) nem reinicia a placa nesse intervalo.
 dose_ph_em_andamento = False
-# None = nenhum ciclo ainda desde o boot/entrada no modo automático: o
+# Fim do último ciclo da motobomba (a pausa conta daí). None = nenhum ciclo
+# ainda desde o boot/entrada no modo automático: o
 # primeiro ciclo começa na hora. (Com 0, o relógio do ESP32 — que começa
 # perto de zero sem NTP — fazia o primeiro ciclo esperar o intervalo inteiro.)
 ultimo_acionamento_bomba = None
 _tarefa_bomba = None
-DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
+DURACAO_BOMBA_SEGUNDOS = 900  # 15 min ligada por ciclo; depois fica parada por intervalo_bomba
 DURACAO_DOSE_PH_UP_SEGUNDOS = 2    # 2 s de dose de pH+ por ciclo de ajuste
 DURACAO_DOSE_PH_DOWN_SEGUNDOS = 1  # 1 s de dose de pH- por ciclo de ajuste
 
@@ -213,7 +214,7 @@ CONFIG = {
     "modo_auto": False,
     "ph_min": 5.5,
     "ph_max": 6.5,
-    "intervalo_bomba_s": 15 * 60,
+    "intervalo_bomba_s": 10 * 60,  # pausa entre ciclos da motobomba
 }
 
 _RELES_NOMEADOS = (
@@ -286,7 +287,7 @@ def recarregar_config():
         CONFIG["modo_auto"] = dados.get("modo_operacao", "MANUAL") == "AUTOMATICO"
         CONFIG["ph_min"] = float(sp.get("ph_min", 5.5))
         CONFIG["ph_max"] = float(sp.get("ph_max", 6.5))
-        CONFIG["intervalo_bomba_s"] = int(sp.get("intervalo_bomba", 15)) * 60
+        CONFIG["intervalo_bomba_s"] = int(sp.get("intervalo_bomba", 10)) * 60
     except Exception as e:
         print(f"[CONFIG] Erro ao ler configurações: {e}")
 
@@ -326,7 +327,7 @@ async def _dosar_ph(rele, duracao_s):
 
 
 async def rotina_acionar_bomba():
-    global rotina_bomba_andamento
+    global rotina_bomba_andamento, ultimo_acionamento_bomba
     rotina_bomba_andamento = True
     print(f"\n[AUTOMAÇÃO] Motobomba ligada por ciclo automático ({DURACAO_BOMBA_SEGUNDOS // 60} min)...")
     try:
@@ -336,7 +337,8 @@ async def rotina_acionar_bomba():
         print(f"[AUTOMAÇÃO] Erro no ciclo da motobomba: {e}")
     finally:
         _set_rele(rele_motobomba, False)
-        print("[AUTOMAÇÃO] Motobomba desligada. Aguardando próximo ciclo.")
+        ultimo_acionamento_bomba = time.time()  # a pausa conta a partir daqui
+        print(f"[AUTOMAÇÃO] Motobomba desligada. Próximo ciclo em {CONFIG['intervalo_bomba_s'] // 60} min.")
         rotina_bomba_andamento = False
 
 
@@ -416,7 +418,8 @@ async def loop_automacao():
             if CONFIG["modo_auto"]:
                 _controlar_valvula()
 
-                # Motobomba: dispara a cada intervalo_bomba minutos
+                # Motobomba: liga de novo depois de ficar intervalo_bomba
+                # minutos parada (contados do fim do ciclo anterior)
                 agora = time.time()
                 if not rotina_bomba_andamento and (
                     ultimo_acionamento_bomba is None
