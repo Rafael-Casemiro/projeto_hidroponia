@@ -108,12 +108,13 @@ def test_setpoints_publica_payload_correto(client, db_session):
 
     resposta = client.post(
         f"/api/devices/{device_id}/setpoints",
-        json={"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15},
+        json={"ph_min": 5.5, "ph_max": 6.5, "ce_min": 1.2, "ce_max": 2.0, "intervalo_bomba": 15},
         headers={"Authorization": f"Bearer {token}"},
     )
     assert resposta.status_code == 200
     assert chamadas == [(device_id, {
-        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_min": 1.2, "ce_max": 2.0,
+        "intervalo_bomba": 15, "ce_alvo": 2.0,
     })]
 
     from app.models import LogComando
@@ -124,7 +125,8 @@ def test_setpoints_publica_payload_correto(client, db_session):
     )
     assert log is not None
     assert json.loads(log.acao) == {
-        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+        "tipo": "setpoints", "ph_min": 5.5, "ph_max": 6.5, "ce_min": 1.2, "ce_max": 2.0,
+        "intervalo_bomba": 15, "ce_alvo": 2.0,
     }
 
 
@@ -209,7 +211,7 @@ def test_obter_configuracao_retorna_padrao_sem_historico(client):
     )
     assert resposta.status_code == 200
     assert resposta.json() == {
-        "ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15,
+        "ph_min": 5.5, "ph_max": 6.5, "ce_min": 1.2, "ce_max": 2.0, "intervalo_bomba": 15,
         "modo_operacao": "MANUAL",
     }
 
@@ -227,7 +229,7 @@ def test_obter_configuracao_reflete_ultima_atualizacao(client):
 
     client.post(
         f"/api/devices/{device_id}/setpoints",
-        json={"ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20},
+        json={"ph_min": 5.8, "ph_max": 6.2, "ce_min": 1.4, "ce_max": 1.8, "intervalo_bomba": 20},
         headers={"Authorization": f"Bearer {token}"},
     )
     client.post(
@@ -242,7 +244,7 @@ def test_obter_configuracao_reflete_ultima_atualizacao(client):
     )
     assert resposta.status_code == 200
     assert resposta.json() == {
-        "ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20,
+        "ph_min": 5.8, "ph_max": 6.2, "ce_min": 1.4, "ce_max": 1.8, "intervalo_bomba": 20,
         "modo_operacao": "AUTOMATICO",
     }
 
@@ -476,3 +478,47 @@ def test_remover_membro_inexistente_retorna_404(client):
         headers={"Authorization": f"Bearer {token_dono}"},
     )
     assert resposta.status_code == 404
+
+
+def test_setpoints_recusam_faixa_de_ce_invertida(client):
+    from app.main import app
+    from app.deps import get_publicador_comando
+    app.dependency_overrides[get_publicador_comando] = lambda: (lambda *args: None)
+
+    token = _criar_usuario_e_obter_token(client, email="ce-invertida@example.com")
+    device_id = client.post(
+        "/api/devices", json={"apelido": "Estufa CE"}, headers={"Authorization": f"Bearer {token}"}
+    ).json()["device_id"]
+
+    resposta = client.post(
+        f"/api/devices/{device_id}/setpoints",
+        json={"ph_min": 5.5, "ph_max": 6.5, "ce_min": 2.0, "ce_max": 1.5, "intervalo_bomba": 10},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert resposta.status_code == 422
+
+
+def test_configuracao_converte_setpoints_antigos_com_ce_alvo(client, db_session):
+    # Registros de antes da faixa de CE têm só ce_alvo: o painel mostrava 0 até ele.
+    import json
+
+    from app.models import LogComando, User
+
+    token = _criar_usuario_e_obter_token(client, email="ce-antigo@example.com")
+    device_id = client.post(
+        "/api/devices", json={"apelido": "Estufa Antiga"}, headers={"Authorization": f"Bearer {token}"}
+    ).json()["device_id"]
+    usuario = db_session.query(User).filter_by(email="ce-antigo@example.com").first()
+    db_session.add(LogComando(device_id=device_id, user_id=usuario.id, rele="setpoints", acao=json.dumps({
+        "tipo": "setpoints", "ph_min": 6.0, "ph_max": 7.5, "ce_alvo": 2.5, "intervalo_bomba": 3,
+    })))
+    db_session.commit()
+
+    resposta = client.get(
+        f"/api/devices/{device_id}/configuracao", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert resposta.status_code == 200
+    assert resposta.json() == {
+        "ph_min": 6.0, "ph_max": 7.5, "ce_min": 0.0, "ce_max": 2.5, "intervalo_bomba": 3,
+        "modo_operacao": "MANUAL",
+    }

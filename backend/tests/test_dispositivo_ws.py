@@ -72,14 +72,16 @@ def test_configuracao_do_painel_e_enviada_ao_conectar(client):
     device_id, device_secret = _criar_device(client, token)
     cabecalho = {"Authorization": f"Bearer {token}"}
     resposta = client.post(f"/api/devices/{device_id}/setpoints",
-                           json={"ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20}, headers=cabecalho)
+                           json={"ph_min": 5.8, "ph_max": 6.2, "ce_min": 1.4, "ce_max": 1.8, "intervalo_bomba": 20},
+                           headers=cabecalho)
     assert resposta.status_code == 200
     resposta = client.post(f"/api/devices/{device_id}/modo_operacao", json={"modo": "AUTOMATICO"}, headers=cabecalho)
     assert resposta.status_code == 200
 
     with _conectar(client, device_id, device_secret) as ws:
         assert ws.receive_json() == {
-            "tipo": "setpoints", "ph_min": 5.8, "ph_max": 6.2, "ce_alvo": 1.8, "intervalo_bomba": 20,
+            "tipo": "setpoints", "ph_min": 5.8, "ph_max": 6.2, "ce_min": 1.4, "ce_max": 1.8,
+            "intervalo_bomba": 20, "ce_alvo": 1.8,
         }
         assert ws.receive_json() == {"tipo": "modo_operacao", "modo": "AUTOMATICO"}
 

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
 NomeRele = Literal["motobomba", "valvula", "bomba_ph_up", "bomba_ph_down"]
 ModoOperacao = Literal["AUTOMATICO", "MANUAL"]
@@ -81,8 +81,15 @@ class ComandoRequest(BaseModel):
 class SetpointsRequest(BaseModel):
     ph_min: float
     ph_max: float
-    ce_alvo: float
+    ce_min: float = Field(ge=0, le=10)
+    ce_max: float = Field(gt=0, le=10)
     intervalo_bomba: int
+
+    @model_validator(mode="after")
+    def _faixa_de_ce_valida(self):
+        if self.ce_min >= self.ce_max:
+            raise ValueError("ce_min precisa ser menor que ce_max")
+        return self
 
 
 class ModoOperacaoRequest(BaseModel):
@@ -92,7 +99,8 @@ class ModoOperacaoRequest(BaseModel):
 class ConfiguracaoResponse(BaseModel):
     ph_min: float
     ph_max: float
-    ce_alvo: float
+    ce_min: float
+    ce_max: float
     intervalo_bomba: int
     modo_operacao: str
 

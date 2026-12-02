@@ -126,12 +126,18 @@
                     </div>
 
                     <div class="campo" id="campo-ce">
-                        <label for="ce_alvo">Valor de referência da condutividade (CE)</label>
-                        <div class="input-com-sufixo">
-                            <input id="ce_alvo" inputmode="decimal" autocomplete="off" value="2.0" aria-describedby="msg-ce">
-                            <span class="sufixo" aria-hidden="true">mS/cm</span>
+                        <span class="campo-rotulo" id="rotulo-ce">Faixa de condutividade (CE, mS/cm)</span>
+                        <div class="par-campos" role="group" aria-labelledby="rotulo-ce">
+                            <div class="input-com-sufixo">
+                                <input id="ce_min" inputmode="decimal" autocomplete="off" value="1.2" aria-label="CE mínima em mS/cm" aria-describedby="msg-ce">
+                                <span class="sufixo" aria-hidden="true">mín</span>
+                            </div>
+                            <div class="input-com-sufixo">
+                                <input id="ce_max" inputmode="decimal" autocomplete="off" value="2.0" aria-label="CE máxima em mS/cm" aria-describedby="msg-ce">
+                                <span class="sufixo" aria-hidden="true">máx</span>
+                            </div>
                         </div>
-                        <p class="campo-ajuda" id="msg-ce" data-ajuda="Apenas informativo: aparece no painel de monitoramento, e a CE não aciona nenhum atuador. Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.">Apenas informativo: aparece no painel de monitoramento, e a CE não aciona nenhum atuador. Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.</p>
+                        <p class="campo-ajuda" id="msg-ce" data-ajuda="Apenas informativo: a faixa aparece no painel de monitoramento, e a CE não aciona nenhum atuador. Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.">Apenas informativo: a faixa aparece no painel de monitoramento, e a CE não aciona nenhum atuador. Exemplo: 1,2 mS/cm equivale a cerca de 600 ppm.</p>
                     </div>
 
                     <div class="campo" id="campo-intervalo">
@@ -307,7 +313,8 @@
                 const dados = await resposta.json();
                 document.getElementById('ph_min').value = dados.ph_min;
                 document.getElementById('ph_max').value = dados.ph_max;
-                document.getElementById('ce_alvo').value = dados.ce_alvo;
+                document.getElementById('ce_min').value = dados.ce_min;
+                document.getElementById('ce_max').value = dados.ce_max;
                 document.getElementById('intervalo_bomba').value = dados.intervalo_bomba;
                 modoConfigurado = dados.modo_operacao;
                 aplicarEstadoModo(dados.modo_operacao);
@@ -373,9 +380,13 @@
         }
 
         function validarCe() {
-            const ce = lerDecimal('ce_alvo');
-            const erro = Number.isNaN(ce) || ce <= 0 || ce > 10 ? 'Informe um valor entre 0,1 e 10 mS/cm.' : '';
-            return marcarCampo('campo-ce', 'msg-ce', erro, ['ce_alvo']);
+            const min = lerDecimal('ce_min');
+            const max = lerDecimal('ce_max');
+            let erro = '';
+            if (Number.isNaN(min) || Number.isNaN(max)) erro = 'Preencha a CE mínima e a máxima.';
+            else if (min < 0 || max > 10) erro = 'Use valores entre 0 e 10 mS/cm.';
+            else if (min >= max) erro = 'O mínimo precisa ser menor que o máximo.';
+            return marcarCampo('campo-ce', 'msg-ce', erro, ['ce_min', 'ce_max']);
         }
 
         function validarIntervalo() {
@@ -396,7 +407,8 @@
             const corpo = {
                 ph_min: lerDecimal('ph_min'),
                 ph_max: lerDecimal('ph_max'),
-                ce_alvo: lerDecimal('ce_alvo'),
+                ce_min: lerDecimal('ce_min'),
+                ce_max: lerDecimal('ce_max'),
                 intervalo_bomba: parseInt(document.getElementById('intervalo_bomba').value, 10),
             };
 
@@ -454,7 +466,7 @@
             document.getElementById('form-setpoints').addEventListener('submit', salvarSetpoints);
             document.getElementById('ph_min').addEventListener('blur', validarPh);
             document.getElementById('ph_max').addEventListener('blur', validarPh);
-            document.getElementById('ce_alvo').addEventListener('blur', validarCe);
+            ['ce_min', 'ce_max'].forEach(id => document.getElementById(id).addEventListener('blur', validarCe));
             document.getElementById('intervalo_bomba').addEventListener('blur', validarIntervalo);
         })();
     </script>

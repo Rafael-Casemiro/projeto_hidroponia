@@ -60,9 +60,9 @@
             },
             {
                 chave: 'ce', titulo: 'Condutividade', icone: 'raio', casas: 2, unidade: 'mS/cm', nome: 'condutividade',
-                escala: c => [0, Math.max(3, c.ce_alvo * 1.5)],
-                faixa: c => [0, c.ce_alvo],
-                legenda: c => `referência ${formatarNumero(c.ce_alvo, 1)}`,
+                escala: c => [0, Math.max(3, c.ce_max * 1.5)],
+                faixa: c => [c.ce_min, c.ce_max],
+                legenda: c => `ideal ${formatarNumero(c.ce_min, 1)}–${formatarNumero(c.ce_max, 1)}`,
                 extra: l => `TDS: <span class="data">${formatarNumero(l.tds, 0)}</span> ppm`,
             },
             {

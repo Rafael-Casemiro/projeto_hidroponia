@@ -83,7 +83,7 @@ function tempoDesde(data) {
 // ==========================================
 // A placa envia telemetria a cada 60 s; acima disto o dado é tratado como antigo.
 const LIMITE_DADO_ANTIGO_MS = 5 * 60 * 1000;
-const PADRAO_SETPOINTS = { ph_min: 5.5, ph_max: 6.5, ce_alvo: 2.0 };
+const PADRAO_SETPOINTS = { ph_min: 5.5, ph_max: 6.5, ce_min: 1.2, ce_max: 2.0 };
 // Sem setpoint de temperatura no sistema: faixa de referência ajustada ao clima
 // local (Piauí), onde a solução fica naturalmente acima de 30 °C.
 const FAIXA_TEMPERATURA = { min: 20, max: 35 };
@@ -107,7 +107,7 @@ function classificarFaixa(valor, min, max, margem) {
 
 function classificarLeitura(tipo, valor, config = PADRAO_SETPOINTS) {
     if (tipo === 'ph') return classificarFaixa(valor, config.ph_min, config.ph_max, 0.3);
-    if (tipo === 'ce') return classificarFaixa(valor, 0, config.ce_alvo, config.ce_alvo * 0.15);
+    if (tipo === 'ce') return classificarFaixa(valor, config.ce_min, config.ce_max, config.ce_max * 0.15);
     if (tipo === 'temperatura') return classificarFaixa(valor, FAIXA_TEMPERATURA.min, FAIXA_TEMPERATURA.max, 2);
     if (tipo === 'nivel') {
         if (valor === 'CHEIO') return { nivel: 'ok', rotulo: 'Cheio' };

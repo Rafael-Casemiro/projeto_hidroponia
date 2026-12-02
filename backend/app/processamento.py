@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.models import Device, DeviceEstado, EventoRele, Leitura, LogComando
 from app.schemas import EstadoReportado, TelemetriaRequest
 
-PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_alvo": 2.0, "intervalo_bomba": 15}
+PADRAO_SETPOINTS = {"ph_min": 5.5, "ph_max": 6.5, "ce_min": 1.2, "ce_max": 2.0, "intervalo_bomba": 15}
 PADRAO_MODO_OPERACAO = "MANUAL"
 
 
@@ -135,9 +135,18 @@ def setpoints_configurados(db: Session, device_id: str) -> dict | None:
         return None
     try:
         payload = json.loads(ultimo.acao)
+        if "ce_min" not in payload and "ce_alvo" in payload:
+            # Registro de antes da faixa de CE: o painel mostrava 0 até ce_alvo.
+            payload["ce_min"], payload["ce_max"] = 0.0, payload["ce_alvo"]
         return {chave: payload[chave] for chave in PADRAO_SETPOINTS}
     except (ValueError, KeyError):
         return None
+
+
+def mensagem_setpoints(setpoints: dict) -> dict:
+    """Mensagem de setpoints para a placa. Inclui ce_alvo (o máximo da faixa)
+    porque o firmware guarda um único valor de CE; ela não aciona nada."""
+    return {"tipo": "setpoints", **setpoints, "ce_alvo": setpoints["ce_max"]}
 
 
 def modo_configurado(db: Session, device_id: str) -> str | None:
@@ -166,7 +175,7 @@ def mensagens_de_configuracao(db: Session, device_id: str) -> list[dict]:
     mensagens = []
     setpoints = setpoints_configurados(db, device_id)
     if setpoints is not None:
-        mensagens.append({"tipo": "setpoints", **setpoints})
+        mensagens.append(mensagem_setpoints(setpoints))
     modo = modo_configurado(db, device_id)
     if modo is not None:
         mensagens.append({"tipo": "modo_operacao", "modo": modo})

@@ -301,13 +301,13 @@ def enviar_setpoints(
 ):
     membro = get_device_membership(device_id, usuario, db)
     exigir_nivel_admin(membro)
-    payload = {
-        "tipo": "setpoints",
+    payload = processamento.mensagem_setpoints({
         "ph_min": dados.ph_min,
         "ph_max": dados.ph_max,
-        "ce_alvo": dados.ce_alvo,
+        "ce_min": dados.ce_min,
+        "ce_max": dados.ce_max,
         "intervalo_bomba": dados.intervalo_bomba,
-    }
+    })
 
     # Placa desconectada não é erro aqui: a configuração fica registrada no
     # log_comandos e é enviada quando ela reconectar (mensagens_de_configuracao).
