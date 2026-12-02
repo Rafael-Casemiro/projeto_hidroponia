@@ -183,7 +183,8 @@ dose_ph_em_andamento = False
 ultimo_acionamento_bomba = None
 _tarefa_bomba = None
 DURACAO_BOMBA_SEGUNDOS = 300  # 5 min de irrigação por ciclo
-DURACAO_DOSE_PH_SEGUNDOS = 2  # 2 s de dose por ciclo de ajuste
+DURACAO_DOSE_PH_UP_SEGUNDOS = 2    # 2 s de dose de pH+ por ciclo de ajuste
+DURACAO_DOSE_PH_DOWN_SEGUNDOS = 1  # 1 s de dose de pH- por ciclo de ajuste
 
 # Válvula solenoide (reposição de água): fica aberta no máximo esse tempo por
 # evento de nível baixo. Se o nível não normalizar nesse prazo (boia presa,
@@ -313,12 +314,12 @@ def aplicar_configuracao():
     _notificar_estado()
 
 
-async def _dosar_ph(rele):
+async def _dosar_ph(rele, duracao_s):
     global dose_ph_em_andamento
     dose_ph_em_andamento = True
     try:
         _set_rele(rele, True)
-        await asyncio.sleep(DURACAO_DOSE_PH_SEGUNDOS)
+        await asyncio.sleep(duracao_s)
     finally:
         _set_rele(rele, False)
         dose_ph_em_andamento = False
@@ -485,13 +486,13 @@ async def atualizar_leituras_cache():
                     elif ph_lido < ph_min_set:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} abaixo de {ph_min_set} — dosando pH+...")
                         if rele_ph_up:
-                            await _dosar_ph(rele_ph_up)
-                        print(f"[AUTOMAÇÃO] Dose pH+ concluída ({DURACAO_DOSE_PH_SEGUNDOS}s).")
+                            await _dosar_ph(rele_ph_up, DURACAO_DOSE_PH_UP_SEGUNDOS)
+                        print(f"[AUTOMAÇÃO] Dose pH+ concluída ({DURACAO_DOSE_PH_UP_SEGUNDOS}s).")
                     elif ph_lido > ph_max_set:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} acima de {ph_max_set} — dosando pH-...")
                         if rele_ph_down:
-                            await _dosar_ph(rele_ph_down)
-                        print(f"[AUTOMAÇÃO] Dose pH- concluída ({DURACAO_DOSE_PH_SEGUNDOS}s).")
+                            await _dosar_ph(rele_ph_down, DURACAO_DOSE_PH_DOWN_SEGUNDOS)
+                        print(f"[AUTOMAÇÃO] Dose pH- concluída ({DURACAO_DOSE_PH_DOWN_SEGUNDOS}s).")
                     else:
                         print(f"[AUTOMAÇÃO] pH {ph_lido} dentro da faixa [{ph_min_set}–{ph_max_set}]. OK.")
 
