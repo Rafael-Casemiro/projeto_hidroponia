@@ -21,8 +21,9 @@ RELE_LIGADO = 0      # relés dos atuadores: acionados em nível BAIXO
 RELE_DESLIGADO = 1
 
 # Todos os atuadores desligados antes de começar.
-for pino in (25, 26, 32, 13):
+for pino in (26, 32, 13):
     Pin(pino, Pin.OUT, value=RELE_DESLIGADO)
+Pin(25, Pin.OUT, value=0)  # motobomba desligada (acionada em nível ALTO)
 Pin(21, Pin.OUT, value=0)  # relé do TDS desligado (acionado em nível ALTO)
 
 # O main.py já iniciou o watchdog de 40 s; sem alimentar, a placa reinicia.

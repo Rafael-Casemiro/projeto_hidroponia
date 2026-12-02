@@ -20,8 +20,9 @@ OFFSET_TEMP = 1.9      # igual a app/drivers/tds_sensor.py
 INTERVALO_MS = 2000
 
 # Segurança: relés dos atuadores desligados (acionados em nível baixo)
-for pino in (25, 26, 32, 13):  # motobomba, válvula, pH+, pH-
+for pino in (26, 32, 13):  # válvula, pH+, pH-
     Pin(pino, Pin.OUT, value=1)
+Pin(25, Pin.OUT, value=0)  # motobomba desligada (acionada em nível ALTO)
 Pin(21, Pin.OUT, value=0)  # relé do TDS desligado (acionado em nível ALTO)
 
 # O main.py já ligou o watchdog (40 s) e ele não pode ser desligado no ESP32;

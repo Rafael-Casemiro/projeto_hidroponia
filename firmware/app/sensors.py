@@ -62,6 +62,11 @@ PIN_PH_DOWN = 13    # Bomba dosadora pH- (reduz pH)
 RELE_LIGADO = 0
 RELE_DESLIGADO = 1
 
+# O relé da motobomba está ligado diferente dos outros e aciona em nível
+# ALTO (visto em bancada em 02/12/2026: o painel ligava e a bomba desligava).
+RELE_MOTOBOMBA_LIGADO = 1
+RELE_MOTOBOMBA_DESLIGADO = 0
+
 # O módulo do relé do TDS é acionado em nível alto, ao contrário dos relés dos
 # atuadores (confirmado em bancada em 23/11/2026: liga com GPIO21 = 1).
 RELE_TDS_LIGADO = 1
@@ -98,7 +103,7 @@ if not MODO_SIMULACAO:
         rele_tds = Pin(PINO_RELE_TDS, Pin.OUT, value=RELE_TDS_DESLIGADO)
         
         # Inicializa os relés como saídas em estado DESLIGADO por segurança
-        rele_motobomba = Pin(PIN_MOTOBOMBA, Pin.OUT, value=RELE_DESLIGADO)
+        rele_motobomba = Pin(PIN_MOTOBOMBA, Pin.OUT, value=RELE_MOTOBOMBA_DESLIGADO)
         rele_valvula = Pin(PIN_VALVULA, Pin.OUT, value=RELE_DESLIGADO)
         rele_ph_up = Pin(PIN_PH_UP, Pin.OUT, value=RELE_DESLIGADO)
         rele_ph_down = Pin(PIN_PH_DOWN, Pin.OUT, value=RELE_DESLIGADO)
@@ -224,6 +229,17 @@ _RELES_NOMEADOS = (
 _origem_mudanca = "inicializacao"
 
 
+def _nivel(pino, ligado):
+    """Nível do GPIO que liga ou desliga este relé."""
+    if pino is rele_motobomba:
+        return RELE_MOTOBOMBA_LIGADO if ligado else RELE_MOTOBOMBA_DESLIGADO
+    return RELE_LIGADO if ligado else RELE_DESLIGADO
+
+
+def _esta_ligado(pino):
+    return bool(pino) and pino.value() == _nivel(pino, True)
+
+
 def estado_atual():
     """Modo e relés como estão de fato na placa — enviado ao backend
     para o painel mostrar o estado real."""
@@ -231,7 +247,7 @@ def estado_atual():
     reles = {}
     for nome, variavel in _RELES_NOMEADOS:
         pino = modulo[variavel]
-        reles[nome] = bool(pino) and pino.value() == RELE_LIGADO
+        reles[nome] = _esta_ligado(pino)
     return {"modo": "AUTOMATICO" if CONFIG["modo_auto"] else "MANUAL", "reles": reles,
             "origem": _origem_mudanca}
 
@@ -246,7 +262,7 @@ def _set_rele(pino, ligado, origem="automacao"):
     global _origem_mudanca
     if not pino:
         return
-    novo = RELE_LIGADO if ligado else RELE_DESLIGADO
+    novo = _nivel(pino, ligado)
     if pino.value() != novo:
         pino.value(novo)
         _origem_mudanca = origem
@@ -338,7 +354,7 @@ def _controlar_valvula():
     if rele_valvula is None or sensor_nivel is None:
         return
     nivel_baixo = sensor_nivel.value() == 0
-    aberta = rele_valvula.value() == RELE_LIGADO
+    aberta = _esta_ligado(rele_valvula)
 
     if not nivel_baixo:
         _valvula_bloqueada = False
@@ -379,7 +395,7 @@ def _verificar_limites_manuais():
              "bomba_ph_up": rele_ph_up, "bomba_ph_down": rele_ph_down}
     for nome, ligado_em in list(_ligado_manual_em.items()):
         pino = pinos[nome]
-        if not pino or pino.value() != RELE_LIGADO:
+        if not _esta_ligado(pino):
             del _ligado_manual_em[nome]  # já desligado por outro caminho
         elif agora - ligado_em >= TEMPO_MAX_MANUAL_S[nome]:
             del _ligado_manual_em[nome]
@@ -601,8 +617,7 @@ def obter_estado_reles():
         ]
 
     def status_str(pino_obj):
-        if not pino_obj: return "INATIVO"
-        return "ATIVO" if pino_obj.value() == RELE_LIGADO else "INATIVO"
+        return "ATIVO" if _esta_ligado(pino_obj) else "INATIVO"
 
     return [
         {"nome": "motobomba", "status": status_str(rele_motobomba)},

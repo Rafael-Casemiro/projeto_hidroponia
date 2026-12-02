@@ -27,8 +27,9 @@ RELE_TDS_LIGADO = 1     # relé do TDS acionado em nível alto (igual a app/sens
 RELE_TDS_DESLIGADO = 0
 
 # Segurança: relés dos atuadores desligados (acionados em nível baixo)
-for pino in (25, 26, 32, 13):  # motobomba, válvula, pH+, pH-
+for pino in (26, 32, 13):  # válvula, pH+, pH-
     Pin(pino, Pin.OUT, value=1)
+Pin(25, Pin.OUT, value=0)  # motobomba desligada (acionada em nível ALTO)
 
 # O main.py já ligou o watchdog (40 s), que não pode ser desligado no ESP32.
 try:

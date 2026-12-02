@@ -25,8 +25,9 @@ from app.drivers.ph_sensor import PH_B, PH_M, obter_ph_estavel
 PINO_PH = 34
 
 # Segurança: relés dos atuadores desligados (acionados em nível baixo)
-for pino in (25, 26, 32, 13):  # motobomba, válvula, pH+, pH-
+for pino in (26, 32, 13):  # válvula, pH+, pH-
     Pin(pino, Pin.OUT, value=1)
+Pin(25, Pin.OUT, value=0)  # motobomba desligada (acionada em nível ALTO)
 Pin(21, Pin.OUT, value=0)  # relé do TDS desligado (acionado em nível ALTO)
 
 # O main.py já ligou o watchdog (40 s), que não pode ser desligado no ESP32.
