@@ -14,7 +14,13 @@ try:
 except ImportError:
     device_config = None
 
+try:
+    import secrets as _credenciais_wifi
+except ImportError:
+    _credenciais_wifi = None
+
 _sock = None
+_sock_bruto = None  # socket TCP por baixo do TLS, fechado junto com ele
 _endereco = None  # resultado do getaddrinfo reaproveitado entre reconexões
 _ultimo_ping = 0
 _ultimo_dado_recebido = 0
@@ -23,6 +29,7 @@ _estado_pendente = None
 # Leituras feitas sem servidor: (time.ticks_ms() da leitura, dados), da mais
 # antiga para a mais nova. Enviadas ao reconectar, com o atraso de cada uma.
 _fila_offline = []
+_etapa = "-"  # última etapa de _conectar(), para o log de falhas
 
 _TIMEOUT_MS = 10000          # prazo para ler/escrever UMA mensagem inteira
 _INTERVALO_PING_S = 30       # o backend encerra a conexão após 90s sem mensagens
@@ -30,6 +37,18 @@ _LIMITE_INATIVIDADE_S = 75   # ~2 pongs perdidos + margem
 _BACKOFF_MIN_S = 5
 _BACKOFF_MAX_S = 300
 _FALHAS_MEMORIA_PARA_REBOOT = 3
+# Falhas seguidas ao conectar com o Wi-Fi conectado: reinicia só a interface
+# Wi-Fi. Visto em teste real (01/12/2026): depois de uma queda do roteador, o
+# Wi-Fi voltava, mas DNS/conexão falhavam sempre (OSError 16 e -202) até o
+# reinício de 1 h; reiniciar a interface resolve sem perder a fila offline.
+_FALHAS_PARA_REINICIAR_WIFI = 3
+# Maior bloco livre do heap do ESP-IDF abaixo do qual o handshake TLS não
+# cabe. Visto em teste real (01/12/2026): conexões que caem junto com a rede
+# não devolvem ~30 KB do heap do ESP-IDF; com o maior bloco em 23 KB todo
+# handshake falhava (OSError 16 na etapa TLS), e no boot ele fica em ~57-61 KB.
+# Abaixo disto a placa guarda a fila offline na flash e reinicia na hora.
+_MIN_BLOCO_TLS = 40000
+_ARQUIVO_FILA = "/data/fila_offline.json"
 _LIMITE_SEM_NUVEM_S = 3600   # último recurso: 1h sem servidor (Wi-Fi ou backend)
 _INTERVALO_RECONECTAR_WIFI_S = 60
 _INTERVALO_LOG_MEMORIA_S = 300
@@ -146,9 +165,21 @@ def _montar_quadro(opcode, payload, mascara):
     return memoryview(buf)[:total]
 
 
+def _maior_bloco_idf():
+    """Maior bloco livre do heap do ESP-IDF (onde o mbedTLS aloca o TLS), ou
+    None se não der para medir."""
+    try:
+        import esp32
+        return max(regiao[2] for regiao in esp32.idf_heap_info(esp32.HEAP_DATA))
+    except Exception:
+        return None
+
+
 def _erro_de_memoria(e):
     if isinstance(e, MemoryError):
         return True
+    if _etapa == "TLS" and isinstance(e, OSError) and e.args and e.args[0] == 16:
+        return True  # handshake sem memória contígua (visto em teste real)
     if isinstance(e, OSError) and e.args and e.args[0] in _ERROS_MEMORIA:
         return True
     return "ALLOC" in str(e)
@@ -350,13 +381,18 @@ def _ao_receber_mensagem(mensagem):
 
 
 def _fechar_socket():
-    global _sock
-    if _sock is not None:
-        try:
-            _sock.close()
-        except Exception:
-            pass
-        _sock = None
+    """Fecha o TLS e o socket TCP por baixo dele (com a rede caída, o close
+    do TLS pode falhar no meio e deixar o TCP aberto, prendendo memória)."""
+    global _sock, _sock_bruto
+    for s in (_sock, _sock_bruto):
+        if s is not None:
+            try:
+                s.close()
+            except Exception:
+                pass
+    _sock = None
+    _sock_bruto = None
+    gc.collect()
 
 
 async def _conectar():
@@ -372,15 +408,20 @@ async def _conectar():
     DNS, connect() TCP e handshake TLS continuam bloqueantes (limitados pelo
     settimeout do socket bruto); por isso loop_nuvem nunca chama esta função
     durante uma dose de pH."""
-    global _sock, _endereco, _ultimo_ping, _ultimo_dado_recebido
+    global _sock, _sock_bruto, _endereco, _ultimo_ping, _ultimo_dado_recebido, _etapa
 
     host = device_config.SERVIDOR_HOST
     if _endereco is None:
+        _etapa = "DNS"
         _endereco = socket.getaddrinfo(host, device_config.SERVIDOR_PORTA)[0][-1]
+    _etapa = "socket"
     sock_bruto = socket.socket()
+    _sock_bruto = sock_bruto
     sock_bruto.settimeout(_TIMEOUT_MS // 1000)
     try:
+        _etapa = "TCP"
         sock_bruto.connect(_endereco)
+        _etapa = "TLS"
         sock = ssl.wrap_socket(sock_bruto, server_hostname=host)
     except Exception:
         _endereco = None  # o IP do servidor pode ter mudado: resolve de novo
@@ -388,6 +429,7 @@ async def _conectar():
             sock_bruto.close()
         except Exception:
             pass
+        _sock_bruto = None
         raise
     try:
         sock.setblocking(False)
@@ -395,6 +437,7 @@ async def _conectar():
         sock_bruto.setblocking(False)
     _sock = sock
 
+    _etapa = "handshake WebSocket"
     try:
         chave = _base64(os.urandom(16))
         await _escrever(_montar_handshake(
@@ -409,6 +452,7 @@ async def _conectar():
         _fechar_socket()
         raise
 
+    _etapa = "conectado"
     print("[NUVEM] Conectado ao servidor.")
     _ultimo_ping = time.time()
     _ultimo_dado_recebido = _ultimo_ping
@@ -531,6 +575,71 @@ def conectar_inicial():
         print(f"[NUVEM] Conexão inicial falhou: {e}. loop_nuvem() tentará novamente.")
 
 
+async def _reiniciar_wifi(wlan):
+    """Desliga e religa a interface Wi-Fi e reconecta à rede do secrets.py:
+    limpa um estado preso da pilha de rede sem reiniciar a placa (a fila de
+    leituras offline e a automação continuam)."""
+    global _endereco
+    print("[NUVEM] Reiniciando a interface Wi-Fi...")
+    _endereco = None
+    try:
+        wlan.disconnect()
+    except Exception:
+        pass
+    wlan.active(False)
+    await asyncio.sleep(1)
+    wlan.active(True)
+    try:
+        wlan.config(txpower=8.5)  # mesma potência do boot.py (evita brown-out)
+    except Exception:
+        pass
+    if _credenciais_wifi is not None:
+        wlan.connect(_credenciais_wifi.WIFI_SSID, _credenciais_wifi.WIFI_PASS)
+    else:
+        wlan.connect()
+    for _ in range(15):  # até 15 s pela associação, sem travar o event loop
+        if wlan.isconnected():
+            break
+        await asyncio.sleep(1)
+    print("[NUVEM] Wi-Fi reiniciado: %s" % ("conectado " + wlan.ifconfig()[0]
+                                            if wlan.isconnected() else "ainda sem conexão"))
+
+
+def _salvar_fila():
+    """Grava a fila offline na flash antes de um reinício deliberado, com a
+    idade de cada leitura (o relógio de ticks recomeça do zero no boot)."""
+    if not _fila_offline:
+        return
+    try:
+        agora = time.ticks_ms()
+        itens = [[time.ticks_diff(agora, momento), dados] for momento, dados in _fila_offline]
+        with open(_ARQUIVO_FILA, "w") as f:
+            ujson.dump(itens, f)
+        print("[NUVEM] %d leituras guardadas na flash antes do reinício." % len(itens))
+    except Exception as e:
+        print(f"[NUVEM] Falha ao guardar a fila na flash: {e}")
+
+
+def _carregar_fila():
+    """Recupera a fila gravada por _salvar_fila() e apaga o arquivo. A idade
+    de cada leitura soma o tempo desde o boot (ticks começam perto de zero)
+    e ~1 s do próprio reset."""
+    try:
+        with open(_ARQUIVO_FILA) as f:
+            itens = ujson.load(f)
+    except Exception:
+        return
+    try:
+        os.remove(_ARQUIVO_FILA)
+    except Exception:
+        pass
+    agora = time.ticks_ms()
+    for idade_ms, dados in itens[-_MAX_FILA_OFFLINE:]:
+        momento = time.ticks_add(agora, -(idade_ms + agora + 1000))
+        _fila_offline.append((momento, dados))
+    print("[NUVEM] %d leituras recuperadas da flash." % len(itens))
+
+
 def _reiniciar_se_seguro(sensors, motivo):
     """Reboot deliberado como último recurso — nunca no meio de uma dose de
     pH ou de um ciclo da motobomba (nesse caso só registra e volta; a
@@ -540,6 +649,7 @@ def _reiniciar_se_seguro(sensors, motivo):
         return
     print(f"[NUVEM] Reiniciando a placa: {motivo}")
     sensors.desligar_atuadores()
+    _salvar_fila()
     import machine
     time.sleep_ms(200)  # deixa o print sair pela serial
     machine.reset()
@@ -568,12 +678,15 @@ async def loop_nuvem():
     if not _configurado():
         return
     from app import sensors
+    _carregar_fila()
     # Estado inicial: a conexão do boot (conectar_inicial) aconteceu antes de
     # sensors existir, então ninguém enviou o estado ainda.
     _estado_pendente = sensors.estado_atual()
     wlan = network.WLAN(network.STA_IF)
     atraso_reconexao = _BACKOFF_MIN_S
     falhas_memoria = 0
+    falhas_seguidas = 0       # falhas de conexão com o Wi-Fi conectado
+    wifi_estava_fora = False
     sem_nuvem_desde = None if _sock is not None else time.time()
     ultimo_pedido_wifi = time.time()
     ultimo_log_memoria = time.time()
@@ -584,6 +697,7 @@ async def loop_nuvem():
                 if sem_nuvem_desde is not None and agora - sem_nuvem_desde > _LIMITE_SEM_NUVEM_S:
                     _reiniciar_se_seguro(sensors, f"sem servidor há mais de {_LIMITE_SEM_NUVEM_S}s")
                 if not wlan.isconnected():
+                    wifi_estava_fora = True
                     if agora - ultimo_pedido_wifi >= _INTERVALO_RECONECTAR_WIFI_S:
                         print("[NUVEM] Wi-Fi desconectado — solicitando reconexão.")
                         ultimo_pedido_wifi = agora
@@ -593,6 +707,18 @@ async def loop_nuvem():
                             print(f"[NUVEM] Falha ao pedir reconexão do Wi-Fi: {e}")
                     await asyncio.sleep(2)
                     continue
+                if wifi_estava_fora:
+                    # Rede de volta: recomeça do intervalo mínimo em vez de
+                    # herdar o backoff que cresceu durante a queda.
+                    wifi_estava_fora = False
+                    atraso_reconexao = _BACKOFF_MIN_S
+                    falhas_seguidas = 0
+                    print("[NUVEM] Wi-Fi de volta (IP %s)." % wlan.ifconfig()[0])
+                if falhas_seguidas >= _FALHAS_PARA_REINICIAR_WIFI:
+                    falhas_seguidas = 0
+                    atraso_reconexao = _BACKOFF_MIN_S
+                    await _reiniciar_wifi(wlan)
+                    continue
                 if sensors.dose_ph_em_andamento:
                     # DNS/TCP/TLS ainda bloqueiam o loop por alguns segundos:
                     # não pode acontecer com uma bomba dosadora ligada.
@@ -600,12 +726,20 @@ async def loop_nuvem():
                     continue
                 sensors.alimentar_wdt()
                 gc.collect()
+                maior_bloco = _maior_bloco_idf()
+                if maior_bloco is not None and maior_bloco < _MIN_BLOCO_TLS:
+                    _log_memoria("sem memória para o TLS")
+                    _reiniciar_se_seguro(sensors, f"maior bloco livre do ESP-IDF ({maior_bloco} B) "
+                                                  f"abaixo do necessário para o TLS")
+                    await asyncio.sleep(10)  # reinício adiado: tenta de novo em seguida
+                    continue
                 _log_memoria("antes de conectar")
                 await _conectar()
                 _log_memoria("conectado")
                 _estado_pendente = sensors.estado_atual()  # reenvia após reconectar
                 atraso_reconexao = _BACKOFF_MIN_S
                 falhas_memoria = 0
+                falhas_seguidas = 0
                 sem_nuvem_desde = None
             elif not _conexao_parece_viva():
                 raise OSError(f"Sem dados do servidor há mais de {_LIMITE_INATIVIDADE_S}s")
@@ -632,8 +766,16 @@ async def loop_nuvem():
                 falhas_memoria += 1
             else:
                 falhas_memoria = 0
-            print(f"[NUVEM] Erro de conexão: {e}. Nova tentativa em {atraso_reconexao}s "
-                  f"(falhas de memória seguidas: {falhas_memoria}/{_FALHAS_MEMORIA_PARA_REBOOT}).")
+                if wlan.isconnected():
+                    falhas_seguidas += 1
+            try:
+                ip = wlan.ifconfig()[0] if wlan.isconnected() else "sem Wi-Fi"
+            except Exception:
+                ip = "?"
+            print(f"[NUVEM] Erro de conexão: {e} (etapa: {_etapa}, IP: {ip}). "
+                  f"Nova tentativa em {atraso_reconexao}s "
+                  f"(falhas de memória seguidas: {falhas_memoria}/{_FALHAS_MEMORIA_PARA_REBOOT}; "
+                  f"falhas com Wi-Fi: {falhas_seguidas}/{_FALHAS_PARA_REINICIAR_WIFI}).")
             if falhas_memoria >= _FALHAS_MEMORIA_PARA_REBOOT:
                 _reiniciar_se_seguro(sensors, "falhas de memória seguidas no handshake TLS")
             await asyncio.sleep(atraso_reconexao)
