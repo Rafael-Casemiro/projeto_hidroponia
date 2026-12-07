@@ -494,7 +494,7 @@ async def atualizar_leituras_cache():
     # Delay de boot para rede estabilizar
     await asyncio.sleep(10)
     
-    INTERVALO_PH = 900  # 15 minutos em segundos
+    INTERVALO_PH = 300  # 5 minutos em segundos
     INTERVALO_TDS = 60  # 1 minuto em segundos
 
     ultimo_ts_ph = 0
@@ -510,7 +510,7 @@ async def atualizar_leituras_cache():
 
         try:
             # =========================================================
-            # ESTADO 1: LEITURA DE PH (A cada 15 min)
+            # ESTADO 1: LEITURA DE PH (A cada 5 min)
             # =========================================================
             if agora - ultimo_ts_ph >= INTERVALO_PH or ultimo_ts_ph == 0:
                 print("\n" + "="*40)
