@@ -45,7 +45,7 @@ Os relés são acionados em nível baixo (`0` = ligado).
 ## Funcionalidades
 
 **Monitoramento**
-- pH a cada 15 minutos (com o sensor de TDS desligado, para não interferir).
+- pH a cada 5 minutos (com o sensor de TDS desligado, para não interferir).
 - TDS, condutividade elétrica (CE) e temperatura a cada minuto, com
   compensação de temperatura e calibração por faixas.
 - Nível do reservatório em tempo real.
@@ -60,7 +60,8 @@ Os relés são acionados em nível baixo (`0` = ligado).
   prazo, ela só reabre depois que a boia indicar nível normal de novo.
 - Motobomba liga por 5 minutos a cada intervalo configurado (padrão: 15 min).
 - Após cada leitura de pH fora da faixa configurada, a bomba dosadora
-  correspondente é acionada por 2 segundos — só se o nível de água estiver OK.
+  correspondente é acionada (pH+ por 2 s, pH− por 1 s) — só se o nível de
+  água estiver OK.
 
 **Controle remoto (painel)**
 - Acionamento manual dos relés (permitido só no modo MANUAL; no AUTOMÁTICO a
