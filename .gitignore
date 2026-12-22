@@ -6,3 +6,6 @@ __pycache__/
 backend/.env
 backend/.venv/
 firmware/build/
+docs/
+backend/.coverage
+backend/htmlcov/
